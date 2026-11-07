@@ -1,0 +1,15 @@
+{
+  "n_rows": 18088.0,
+  "n_pos": 9044.0,
+  "prevalence": 0.5000134170331774,
+  "auprc": 0.9879093933205854,
+  "roc_auc": 0.988468089746273,
+  "precision_at_thr": 0.9948037923418088,
+  "recall_at_thr": 0.6264927023440955,
+  "f1_at_thr": 0.7688133556900285,
+  "accuracy_at_thr": 0.811605222233587,
+  "best_f1": 0.9491597129458093,
+  "auprc_min": 0.9866042944389126,
+  "auprc_max": 0.9888698561221093,
+  "note": "S6-random scores, label 0-14 days, 1:1 test, best F1 tuned on the sample"
+}

@@ -1,0 +1,102 @@
+[EXPORT] 57,594,607 rows; positives y 27,639, y04 30,049, y0 2,410
+[DONE] export (1.5 min)
+[R0] {'n_rows': 57594607, 'n_pos': 27639, 'prevalence': 0.00047988868124406163, 'auprc': 0.07789260655529487, 'roc_auc': 0.8863312561273712, 'precision_at_thr': 0.035822923060259235, 'recall_at_thr': 0.5743695502731647, 'f1_at_thr': 0.0674396919227428, 'accuracy_at_thr': 0.9923770466911945, 'best_f1': 0.16510543106625825}
+[S1 1:100] AUPRC 0.4615
+[S1 1:10] AUPRC 0.7410
+[S1 1:1] AUPRC 0.9166
+[S2] AUPRC 0.1126  ROC 0.8872  P 0.0422
+[S4] AUPRC 0.0943  ROC 0.8887  P 0.0395
+[S5] AUPRC 0.0220  ROC 0.9156  P 0.0037
+[RESCORE] saved
+[DONE] rescore (6.1 min)
+[S6 random] training on 211,618 rows, 19,313 positives
+[S6 drive] training on 212,749 rows, 19,404 positives
+[S6] scored part 1/60  0.3 min
+[S6] scored part 2/60  0.6 min
+[S6] scored part 3/60  0.9 min
+[S6] scored part 4/60  1.1 min
+[S6] scored part 5/60  1.4 min
+[S6] scored part 6/60  1.7 min
+[S6] scored part 7/60  2.0 min
+[S6] scored part 8/60  2.7 min
+[S6] scored part 9/60  3.5 min
+[S6] scored part 10/60  4.3 min
+[S6] scored part 11/60  4.6 min
+[S6] scored part 12/60  4.9 min
+[S6] scored part 13/60  5.2 min
+[S6] scored part 14/60  5.5 min
+[S6] scored part 15/60  5.7 min
+[S6] scored part 16/60  6.0 min
+[S6] scored part 17/60  6.3 min
+[S6] scored part 18/60  7.0 min
+[S6] scored part 19/60  7.7 min
+[S6] scored part 20/60  8.4 min
+[S6] scored part 21/60  8.8 min
+[S6] scored part 22/60  9.0 min
+[S6] scored part 23/60  9.3 min
+[S6] scored part 24/60  9.6 min
+[S6] scored part 25/60  9.9 min
+[S6] scored part 26/60  10.2 min
+[S6] scored part 27/60  10.5 min
+[S6] scored part 28/60  11.2 min
+[S6] scored part 29/60  11.9 min
+[S6] scored part 30/60  12.6 min
+[S6] scored part 31/60  12.9 min
+[S6] scored part 32/60  13.2 min
+[S6] scored part 33/60  13.5 min
+[S6] scored part 34/60  13.8 min
+[S6] scored part 35/60  14.1 min
+[S6] scored part 36/60  14.4 min
+[S6] scored part 37/60  14.7 min
+[S6] scored part 38/60  15.4 min
+[S6] scored part 39/60  16.2 min
+[S6] scored part 40/60  16.9 min
+[S6] scored part 41/60  17.2 min
+[S6] scored part 42/60  17.5 min
+[S6] scored part 43/60  17.8 min
+[S6] scored part 44/60  18.1 min
+[S6] scored part 45/60  18.3 min
+[S6] scored part 46/60  18.6 min
+[S6] scored part 47/60  18.9 min
+[S6] scored part 48/60  19.6 min
+[S6] scored part 49/60  20.3 min
+[S6] scored part 50/60  21.0 min
+[S6] scored part 51/60  21.3 min
+[S6] scored part 52/60  21.6 min
+[S6] scored part 53/60  21.9 min
+[S6] scored part 54/60  22.2 min
+[S6] scored part 55/60  22.5 min
+[S6] scored part 56/60  22.8 min
+[S6] scored part 57/60  23.1 min
+[S6] scored part 58/60  23.8 min
+[S6] scored part 59/60  24.5 min
+[S6] scored part 60/60  25.2 min
+[S6 random] test 17,279,096 rows, AUPRC 0.1422
+[S6 drive] test 17,310,802 rows, AUPRC 0.0861
+[SPLIT] saved
+[DONE] split (41.5 min)
+[S-all] AUPRC 0.9879  ROC 0.9885  bestF1 0.9492  P@thr 0.9948
+[STACKED] saved
+[DONE] stacked (0.0 min)
+[BOOT R0] 0.07789 [0.07104, 0.08581]  6.2 min
+[BOOT S4] 0.09427 [0.08648, 0.10305]  6.2 min
+[BOOT S5] 0.02202 [0.01914, 0.02621]  6.1 min
+[BOOT S6_random] 0.14220 [0.13069, 0.15736]  2.3 min
+[BOOT S6_drive] 0.08608 [0.07260, 0.10107]  2.2 min
+[DONE] boot (23.0 min)
+[VERDICT] saved
+   id                                                     protocol    auprc  auprc_ci_lo  auprc_ci_hi  roc_auc  precision_at_thr  recall_at_thr  best_f1  auprc_x_R0      verdict
+   R0 honest: temporal test, real prevalence, validation threshold 0.077893     0.071038     0.085806 0.886331          0.035823       0.574370 0.165105    1.000000             
+   S1                                      balanced test set 1:100 0.461483          NaN          NaN 0.886344          0.436866       0.574370 0.511922    5.924605     material
+   S1                                       balanced test set 1:10 0.740959          NaN          NaN 0.886360          0.886170       0.574370 0.728423    9.512570     material
+   S1                                        balanced test set 1:1 0.916560          NaN          NaN 0.886232          0.987559       0.574370 0.830988   11.766974     material
+   S2                                  failed-vs-healthy negatives 0.112584          NaN          NaN 0.887160          0.042213       0.574370 0.207167    1.445370     material
+   S3                            threshold tuned on test (best F1) 0.077893          NaN          NaN      NaN               NaN            NaN 0.165105    1.000000             
+   S4                     failure day counted as positive (0-14 d) 0.094266     0.086484     0.103055 0.888712          0.039542       0.583148 0.182717    1.210202     material
+   S5                             same-day detection (failure row) 0.022023     0.019137     0.026208 0.915630          0.003719       0.683817 0.073660    0.282740     material
+   S6                               random row split (same period) 0.142203     0.130692     0.157358 0.988120          0.079764       0.618304 0.247786    1.825632     material
+  S6c                        control: split by drive (same period) 0.086080     0.072602     0.101068 0.925719          0.070017       0.461566 0.185946    1.105108             
+   S7                             operator identifiers as features 0.079717          NaN          NaN      NaN               NaN            NaN      NaN    1.023421 not material
+S-all                         S6 + S4 + 1:1 test + threshold tuned 0.987909          NaN          NaN 0.988468          0.994804       0.626493 0.949160   12.682967     material
+[S6] leakage inflation +0.0561: material
+[DONE] table (0.0 min)

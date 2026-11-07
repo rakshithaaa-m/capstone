@@ -97,3 +97,5 @@ models/urgency/*_preds.csv
 archive/model1/models/urgency/*_preds.csv
 # Model 2 identifier-ablation arm models, regenerable with 36_model2_infra_ablation.py
 models_model2_ablation/
+# Shortcut-audit intermediates (multi-GB), regenerable with 38_shortcut_audit.py
+results_shortcuts/_work/

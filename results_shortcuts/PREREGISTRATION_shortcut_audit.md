@@ -67,3 +67,20 @@ This is a measurement study: no system decision depends on it.
 
 ## Deviations
 (none)
+
+## Result (2026-11-07, appended after the single run; `shortcuts.csv`, `boot.json`)
+| id | protocol | AUPRC [95% CI] | × R0 | verdict |
+|---|---|---|---|---|
+| R0 | honest | 0.0779 [0.0710, 0.0858] | 1.00 | — |
+| S1 | 1:100 / 1:10 / 1:1 test | 0.461 / 0.741 / 0.917 | 5.9 / 9.5 / 11.8 | material |
+| S2 | failed-vs-healthy | 0.113 | 1.45 | material |
+| S3 | threshold tuned on test | best F1 0.165 vs 0.067 at the validation threshold | F1 × 2.4 | (AUPRC unchanged) |
+| S4 | failure day counted | 0.0943 [0.0865, 0.1031] | 1.21 | material |
+| S5 | same-day detection | 0.0220 [0.0191, 0.0262] | 0.28 | material (lowers AUPRC; ROC-AUC rises to 0.916) |
+| S6 | random row split | 0.1422 [0.1307, 0.1574] | 1.83 | material; ROC-AUC 0.988 |
+| S6c | split by drive (control) | 0.0861 [0.0726, 0.1011] | 1.11 | — |
+| S7 | identifiers as features | 0.0797 | 1.02 | not material |
+| S-all | S6 + S4 + 1:1 + tuned threshold | 0.988; ROC-AUC 0.988; precision 99.5% at 0.73; best F1 0.949 | 12.7 | material |
+
+S6 leakage inflation (random − by-drive) = +0.056; random's CI lower bound 0.131 is above
+by-drive's upper bound 0.101: **material**. No deviations from the protocol.
