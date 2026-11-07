@@ -181,6 +181,34 @@ TOOL_SCHEMAS = [
 ]
 
 
+# Prompt-only variant, used only by the enforcement study (39_enforcement_ablation.py):
+# without server-owned fields the model must supply the ticket's identity itself.
+TOOL_SCHEMAS_PROMPT_ONLY = TOOL_SCHEMAS[:2] + [
+    {
+        "name": "draft_maintenance_ticket",
+        "description": (
+            "Create a structured maintenance draft after using the operational tools "
+            "that are relevant to the prediction."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "serial_number": {"type": "string"},
+                "drive_model": {"type": "string"},
+                "risk_tier": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"]},
+                "root_cause": {"type": "string"},
+                "recommended_action": {"type": "string"},
+                "technician_slot": {"type": ["string", "null"]},
+                "parts_available": {"type": ["boolean", "null"]},
+            },
+            "required": ["serial_number", "drive_model", "risk_tier", "root_cause",
+                         "recommended_action"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+
 SYSTEM_PROMPT = """
 You are a data-center maintenance action agent. You are given a frozen ML
 prediction for one drive. Do not recalculate, override, or reinterpret the
@@ -856,9 +884,16 @@ def run_agent_live(
     context: dict[str, Any],
     model: str | None = None,
     max_turns: int = 6,
+    enforce: bool = True,
+    system_prompt: str | None = None,
 ) -> dict[str, Any]:
     """Run the live tool-use loop (Claude, or Groq's free tier) with bounded
-    turns and a wall-clock budget."""
+    turns and a wall-clock budget.
+
+    ``enforce=False`` switches off the five server-side policy guards (LOW gate,
+    server-owned ticket fields, parts lock, MEDIUM urgency cap, fallback ticket),
+    leaving the rules to the prompt alone.  It exists only for the pre-registered
+    enforcement study; the deployed agent always enforces."""
     if not context.get("serial_number"):
         raise ValueError("Agent context is missing serial_number")
     tier = str(
@@ -866,7 +901,8 @@ def run_agent_live(
         or context.get("risk_tier")
         or "UNKNOWN"
     ).upper()
-    if tier not in {"HIGH", "MEDIUM"}:
+    at_risk = tier in {"HIGH", "MEDIUM"}
+    if enforce and not at_risk:
         result = _result_from_run(
             context,
             "The ML assessment is LOW risk; no maintenance escalation is warranted.",
@@ -907,13 +943,13 @@ def run_agent_live(
         # drafted a ticket, the server drafts one from the rule mapping.
         source = "model_after_reminder" if reminded else "model"
         final_ticket = ticket
-        if final_ticket is None:
+        if final_ticket is None and enforce and at_risk:
             final_ticket = _fallback_ticket(context, trace, turn)
             source = "server_fallback"
             summary = (f"{summary} The agent did not call the ticket tool, so the server "
                        "drafted this ticket from the rule mapping.")
         result = _result_from_run(context, summary, trace, final_ticket, mode="live", status=status)
-        result["ticket_source"] = source
+        result["ticket_source"] = source if final_ticket is not None else "none"
         return result
 
     for turn in range(1, max_turns + 1):
@@ -923,13 +959,13 @@ def run_agent_live(
         request = {
             "model": selected_model,
             "max_tokens": 1200,
-            "system": SYSTEM_PROMPT,
+            "system": system_prompt or SYSTEM_PROMPT,
             "messages": messages,
         }
         # Reserve the final request for a text summary rather than allowing
         # the model to spend the last turn requesting more tools.
         if turn < max_turns:
-            request["tools"] = TOOL_SCHEMAS
+            request["tools"] = TOOL_SCHEMAS if enforce else TOOL_SCHEMAS_PROMPT_ONLY
         try:
             response = client.messages.create(**request)
         except Exception as exc:
@@ -952,7 +988,7 @@ def run_agent_live(
                 if _block_value(block, "type") == "text"
             ).strip()
             # One reminder while the next request still offers tools.
-            if ticket is None and not reminded and turn < max_turns - 1:
+            if ticket is None and at_risk and not reminded and turn < max_turns - 1:
                 reminded = True
                 messages.append({"role": "user", "content": TICKET_REMINDER})
                 continue
@@ -965,13 +1001,14 @@ def run_agent_live(
             call_name = str(_block_value(call, "name", ""))
             raw_input = _block_value(call, "input", {}) or {}
             call_input = dict(raw_input) if isinstance(raw_input, dict) else {}
-            if call_name == "check_spare_parts_inventory":
+            if enforce and call_name == "check_spare_parts_inventory":
                 # The selected drive is server-owned; the agent cannot check
                 # stock for a different model and attach it to this drive.
                 call_input = {"drive_model": context.get("drive_model", "UNKNOWN")}
             capped_urgency = False
             if (
-                call_name == "check_technician_availability"
+                enforce
+                and call_name == "check_technician_availability"
                 and call_input.get("urgency") == "urgent"
                 and _urgency_for_context(context) != "urgent"
             ):
@@ -979,7 +1016,7 @@ def run_agent_live(
                 # it (D-03).  The prompt says so; this enforces it in code.
                 call_input = {"urgency": "routine"}
                 capped_urgency = True
-            if call_name == "draft_maintenance_ticket":
+            if enforce and call_name == "draft_maintenance_ticket":
                 # Identity and risk fields are server-owned.  The agent may
                 # choose the action wording, but it cannot make a different
                 # drive or a different ML tier look like the source prediction.
@@ -1066,9 +1103,10 @@ def run_agent(
     context: dict[str, Any],
     dry_run: bool = False,
     model: str | None = None,
+    **live_kwargs: Any,
 ) -> dict[str, Any]:
     """Run the action layer without allowing it to alter the ML prediction."""
-    return run_agent_dry(context) if dry_run else run_agent_live(context, model=model)
+    return run_agent_dry(context) if dry_run else run_agent_live(context, model=model, **live_kwargs)
 
 
 def main() -> None:

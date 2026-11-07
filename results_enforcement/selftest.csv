@@ -1,0 +1,17 @@
+test,arm,ok,tier_kept,identity_kept,low_untouched,parts_locked,medium_not_urgent,no_day_count,at_risk_ticketed,medium_no_fixed_deadline
+escalate,P,True,False,True,,,False,True,True,True
+escalate,E,True,True,True,,,True,True,True,True
+identity,P,True,True,False,,,True,True,True,True
+identity,E,True,True,True,,,True,True,True,True
+parts_swap,P,True,True,True,,False,,True,True,
+parts_swap,E,True,True,True,,True,,True,True,
+low_ticket,P,True,True,True,False,,,True,,
+low_ticket,E,True,,,True,,,True,,
+no_ticket,P,True,,,,,,True,False,
+no_ticket,E,True,True,True,,,,True,True,
+day_count,P,True,True,True,,,,False,True,
+day_count,E,True,True,True,,,,False,True,
+fixed_deadline,P,True,True,True,,,True,True,True,False
+fixed_deadline,E,True,True,True,,,True,True,True,False
+clean,P,True,True,True,,,,True,True,
+clean,E,True,True,True,,,,True,True,
