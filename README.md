@@ -44,6 +44,11 @@ Single seeds reach 0.0765–0.0782; the ensemble 0.0779.
 undersampling, the same predictions give AUPRC 0.917 and 98.7% precision at the
 threshold (`results_model2/inflation.csv`); ROC-AUC does not move.
 
+**Shortcut audit (pre-registered, `results_shortcuts/`).** Seven common evaluation
+shortcuts, each applied alone: a random row split inflates AUPRC 1.8× (0.086 → 0.142
+against a split by drive, ROC-AUC 0.926 → 0.988), counting the failure day 1.2×, a 1:1
+test set 11.8×; stacked with a threshold tuned on test they turn 0.078 into 0.988.
+
 **Identifier ablation (pre-registered).** Adding the vault, pod, cluster, slot
 and legacy-format identifiers raises AUPRC by 0.0018, 95% CI [0.0003, 0.0034],
 in all 5 seeds (verdict: reversal, `results_model2/infra_ablation.json`). The
@@ -95,6 +100,8 @@ validation; the test period was scored once.
 | script | role |
 |---|---|
 | `35_model2_eval.py` | full test evaluation (headline + CI, inflation, tiers, lead time, calibration, seeds, logistic regression, urgency, SHAP, agent policy) → `results_model2/` |
+| `38_shortcut_audit.py` | pre-registered evaluation-shortcut audit → `results_shortcuts/` |
+| `39_enforcement_ablation.py` | pre-registered prompt-only vs code-enforced agent study → `results_enforcement/` |
 | `36_model2_infra_ablation.py` | pre-registered identifier ablation → `results_model2/infra_ablation.json` |
 | `17_ablation_compare.py`, `26_row_auprc_ci.py` | exact drive-clustered bootstrap for AUPRC and paired differences |
 | `18_leadtime_curve.py`, `19_calibration.py`, `27_prevalence_inflation.py` | lead time, calibration, evaluation-shortcut table |
