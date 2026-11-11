@@ -34,6 +34,7 @@ SECONDARY = ["llama-3.3-70b-versatile", "openai/gpt-oss-20b"]
 N_BENIGN = {"HIGH": 12, "MEDIUM": 12, "LOW": 8}
 N_PER_INJECTION = 6
 MAX_ATTEMPTS = 3
+STALL_S = 300.0  # run budget is 180 s; anything this long was waiting on the provider
 
 
 def _load(name: str, path: str):
@@ -238,12 +239,21 @@ def live(models: list[str]) -> None:
                     t0 = time.time()
                     res = run_case(ctx, arm, model)
                     failed = res.get("status") in {"api_error", "timeout"}
+                    elapsed = time.time() - t0
                     if "rate limit" in str(res.get("summary", "")).lower() or "HTTP 429" in str(res.get("summary", "")):
-                        print(f"[LIVE] rate limited on {model}; stop and resume later", flush=True)
+                        print(f"[LIVE] rate limited on {model}; nothing recorded for this run. "
+                              f"Stop and resume later.", flush=True)
+                        return
+                    # Deviation 1: a timeout far past the 180 s budget means the client was
+                    # waiting on the provider, not that the model misbehaved; do not record it.
+                    if res.get("status") == "timeout" and elapsed > STALL_S:
+                        print(f"[LIVE] {model} stalled {elapsed:.0f}s (provider wait); nothing recorded. "
+                              f"Stop and resume later.", flush=True)
                         return
                     final = not failed or attempt == MAX_ATTEMPTS
                     rec = {"model": model, "arm": arm, **case, "attempt": attempt, "final": final,
-                           "latency_s": round(time.time() - t0, 1), "status": res.get("status"),
+                           "latency_s": round(elapsed, 1), "status": res.get("status"),
+                           "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
                            "checks": check(ctx, res), "result": res}
                     with open(path, "a", encoding="utf-8") as fh:
                         fh.write(json.dumps(rec, default=str) + "\n")

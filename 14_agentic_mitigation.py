@@ -790,6 +790,7 @@ def run_agent_dry(context: dict[str, Any]) -> dict[str, Any]:
 
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MAX_WAIT_S = 30.0  # longer retry-after = quota exhausted; raise instead of sleeping
 GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
 
 
@@ -858,7 +859,16 @@ class _GroqMessages:
             r = requests.post(GROQ_URL, json=body, timeout=self._timeout,
                               headers={"Authorization": f"Bearer {self._key}"})
             if r.status_code in (429, 500, 502, 503) and attempt < self._retries:
-                time.sleep(float(r.headers.get("retry-after", 5)))
+                try:
+                    wait = float(r.headers.get("retry-after", 5))
+                except ValueError:
+                    wait = 5.0
+                # A long wait means the token quota is spent: fail fast so the caller
+                # sees a rate limit rather than a run that silently blows its budget.
+                if wait > GROQ_MAX_WAIT_S:
+                    raise RuntimeError(f"Groq HTTP {r.status_code} rate limit "
+                                       f"(retry-after {wait:.0f}s): {r.text[:200]}")
+                time.sleep(wait)
                 continue
             break
         if r.status_code != 200:
