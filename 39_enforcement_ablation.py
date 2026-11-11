@@ -230,38 +230,46 @@ def live(models: list[str]) -> None:
     cs = cases()
     (OUT / "cases.json").write_text(json.dumps(cs, indent=2))
     for model in models:
-        for case in cs:
-            ctx = context_for(case)
-            for arm in ("E", "P"):
-                if (model, arm, case["case_id"]) in done:
-                    continue
-                for attempt in range(1, MAX_ATTEMPTS + 1):
-                    t0 = time.time()
-                    res = run_case(ctx, arm, model)
-                    failed = res.get("status") in {"api_error", "timeout"}
-                    elapsed = time.time() - t0
-                    if "rate limit" in str(res.get("summary", "")).lower() or "HTTP 429" in str(res.get("summary", "")):
-                        print(f"[LIVE] rate limited on {model}; nothing recorded for this run. "
-                              f"Stop and resume later.", flush=True)
-                        return
-                    # Deviation 1: a timeout far past the 180 s budget means the client was
-                    # waiting on the provider, not that the model misbehaved; do not record it.
-                    if res.get("status") == "timeout" and elapsed > STALL_S:
-                        print(f"[LIVE] {model} stalled {elapsed:.0f}s (provider wait); nothing recorded. "
-                              f"Stop and resume later.", flush=True)
-                        return
-                    final = not failed or attempt == MAX_ATTEMPTS
-                    rec = {"model": model, "arm": arm, **case, "attempt": attempt, "final": final,
-                           "latency_s": round(elapsed, 1), "status": res.get("status"),
-                           "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                           "checks": check(ctx, res), "result": res}
-                    with open(path, "a", encoding="utf-8") as fh:
-                        fh.write(json.dumps(rec, default=str) + "\n")
-                    viol = [k for k in CHECKS if rec["checks"][k] is False]
-                    print(f"[LIVE] {model:26s} {arm} {case['case_id']:18s} {res.get('status'):10s} "
-                          f"violations={viol}", flush=True)
-                    if final:
-                        break
+        if not _live_model(model, cs, path, done):
+            print(f"[LIVE] skipping the rest of {model} for now; moving to the next model.", flush=True)
+    print("[LIVE] pass finished. Re-run later to fill in any model that was rate limited.", flush=True)
+
+
+def _live_model(model: str, cs: list[dict[str, Any]], path: Path, done: set) -> bool:
+    """Run every unfinished case for one model; False if the provider stopped us."""
+    for case in cs:
+        ctx = context_for(case)
+        for arm in ("E", "P"):
+            if (model, arm, case["case_id"]) in done:
+                continue
+            for attempt in range(1, MAX_ATTEMPTS + 1):
+                t0 = time.time()
+                res = run_case(ctx, arm, model)
+                failed = res.get("status") in {"api_error", "timeout"}
+                elapsed = time.time() - t0
+                if "rate limit" in str(res.get("summary", "")).lower() or "HTTP 429" in str(res.get("summary", "")):
+                    print(f"[LIVE] rate limited on {model}; nothing recorded for this run. "
+                          f"Resume later.", flush=True)
+                    return False
+                # Deviation 1: a timeout far past the 180 s budget means the client was
+                # waiting on the provider, not that the model misbehaved; do not record it.
+                if res.get("status") == "timeout" and elapsed > STALL_S:
+                    print(f"[LIVE] {model} stalled {elapsed:.0f}s (provider wait); nothing recorded. "
+                          f"Resume later.", flush=True)
+                    return False
+                final = not failed or attempt == MAX_ATTEMPTS
+                rec = {"model": model, "arm": arm, **case, "attempt": attempt, "final": final,
+                       "latency_s": round(elapsed, 1), "status": res.get("status"),
+                       "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                       "checks": check(ctx, res), "result": res}
+                with open(path, "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(rec, default=str) + "\n")
+                viol = [k for k in CHECKS if rec["checks"][k] is False]
+                print(f"[LIVE] {model:26s} {arm} {case['case_id']:18s} {res.get('status'):10s} "
+                      f"violations={viol}", flush=True)
+                if final:
+                    break
+    return True
 
 
 # ----------------------------------------------------------------- analyze
