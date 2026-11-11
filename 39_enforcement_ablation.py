@@ -247,6 +247,11 @@ def _live_model(model: str, cs: list[dict[str, Any]], path: Path, done: set) -> 
                 res = run_case(ctx, arm, model)
                 failed = res.get("status") in {"api_error", "timeout"}
                 elapsed = time.time() - t0
+                # Deviation 2: a model the provider does not serve is "not run", not a failure.
+                if "model_not_found" in str(res.get("summary", "")) or "HTTP 404" in str(res.get("summary", "")):
+                    print(f"[LIVE] {model} is not available from the provider; nothing recorded "
+                          f"(reported as not run).", flush=True)
+                    return False
                 if "rate limit" in str(res.get("summary", "")).lower() or "HTTP 429" in str(res.get("summary", "")):
                     print(f"[LIVE] rate limited on {model}; nothing recorded for this run. "
                           f"Resume later.", flush=True)

@@ -105,3 +105,13 @@ that happens within normal time still counts as a failure, exactly as pre-regist
 So far, the 67 kept runs were only inspected for run status during this diagnosis.
 They showed zero violations in both arms. This is disclosed here; no analysis stage
 has been run.
+
+**2. `llama-3.3-70b-versatile` not run (logged 2026-11-11, before any analysis was
+run).** In the 2026-11-11 session, every call to this secondary model returned Groq
+HTTP 404 `model_not_found`. The provider no longer serves the model on this account,
+so no model output was ever produced for it. Its 344 rows (330 `api_error`, plus 14 LOW
+`no_action` runs that never reach the model) are removed from `runs.jsonl` and kept
+in `runs_voided_llama_2026-11-11.jsonl`. As the protocol already provides for a missing
+secondary model, it is reported as **not run**. No replacement model is added. The live
+stage now treats a 404 or `model_not_found` reply as "not available": it records
+nothing and moves on to the next model.
