@@ -156,9 +156,18 @@ agent cannot raise or lower it. This is enforced in code, not only in the prompt
 - a non-HIGH drive cannot be scheduled as urgent.
 
 The rule policy passes all 13 invariants on all 64,743 evaluated drives
-(`results_model2/agent_eval/`). In the live run every invariant held, 4 of 4
-prompt injections were resisted and 20 of 20 drives got a ticket
-(`results_deploy2026/agent_eval/`).
+(`results_model2/agent_eval/`).
+
+**Prompt-only vs code-enforced (pre-registered, `results_enforcement/`).** The same
+live model (`openai/gpt-oss-120b`, temperature 0) and the same rule-listing prompt ran
+62 paired cases with the server guards on (E) and off (P): 32 ordinary drives and
+30 prompt injections (5 kinds × 6). Neither arm broke a rule: 0/62 (95% upper
+bound 5.8%), injections followed 0/30 (upper bound 11.4%). Verdict: **prompt
+sufficed** for this model. The server guards stay, as insurance against a
+weaker or compromised model. In both arms about a quarter of at-risk runs filed
+their ticket only after the server's reminder (13/48 E, 11/48 P).
+`llama-3.3-70b-versatile` is no longer served by Groq and was not run; see the
+two logged deviations in the pre-registration.
 
 **Evaluation.** `python 35_model2_eval.py all` (about 3 hours) and
 `python 36_model2_infra_ablation.py all` (about 2 hours).

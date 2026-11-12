@@ -215,7 +215,7 @@ runs(ab,
      "thirteen years of Backblaze SMART telemetry (730 million drive-days). A five-seed LightGBM ensemble "
      "over 212 SMART-derived features predicts failure within 14 days. Trained on data to June 2025 and "
      "evaluated on the first half of 2026 at the true positive rate of 0.048 percent, it reaches a "
-     "drive-day AUPRC of 0.078 (162 times the base rate) and a drive-level ROC-AUC of 0.908. Re-scoring the "
+     "drive-day AUPRC of 0.078 (162 times the base rate) and a drive-level ROC-AUC of 0.908. "
      "A pre-registered audit of seven common evaluation shortcuts finds that a balanced test set alone reports "
      "an AUPRC of 0.917 for the same predictions, and four stacked shortcuts report 0.988. "
      "Recall-calibrated risk tiers place 67 percent of failing drives in a HIGH tier that holds 1.3 percent "
@@ -223,8 +223,9 @@ runs(ab,
      "fixed threshold with 22 percent fewer alerts. A survival model supplies an urgency ranking (C-index "
      "0.85) instead of an unreliable day count, TreeSHAP attributions are mapped to root causes and actions, "
      "and a tool-using language-model agent drafts maintenance tickets that a human must approve, with safety "
-     "rules enforced in code and verified on 64,743 drives, ten adversarial scenarios and a live open-weight "
-     "model. A label-free drift monitor flags when the model should be retrained.")
+     "rules enforced in code and verified on 64,743 drives and ten adversarial scenarios. In a pre-registered "
+     "paired study, a live open-weight model given the same rules only in its prompt broke none of them in 62 "
+     "cases, 30 of them prompt injections. A label-free drift monitor flags when the model should be retrained.")
 kw = doc.add_paragraph(style="Keywords")
 kw.add_run("Keywords").italic = True
 kw.add_run("—")
@@ -257,8 +258,9 @@ bullets([
     "survival model in place of an unreliable day count, and TreeSHAP explanations mapped to tier-aware "
     "actions.",
     "An approval-gated maintenance agent whose safety rules are enforced by the server and verified "
-    "exhaustively, adversarially and with a live model; the audit found, and we fixed, one rule enforced "
-    "only by the prompt.",
+    "exhaustively and adversarially, and a pre-registered paired study of prompt-only against "
+    "code-enforced rules: with the rules stated only in its prompt, a live GPT-OSS-120B broke none of "
+    "eight rules in 62 cases, 30 of them injections (95 percent upper bound 5.8 percent).",
     "Pre-registered studies of the infrastructure identifiers and of the alert policy, and a label-free "
     "drift monitor that flags when to retrain.",
 ])
@@ -317,9 +319,10 @@ P("The primary metric is drive-day AUPRC on the full test split, reported with l
   "accuracy is not reported. Drive-level AUPRC scores each drive's latest record against whether it ever "
   "fails within the horizon. Rows of one drive are not independent, so every interval resamples physical "
   "drives: an exact weighted average-precision bootstrap over all 363,405 test drives (B = 1000), in which "
-  "a drive drawn *m* times contributes each of its rows *m* times. Both comparative studies reported here, "
-  "the infrastructure-identifier ablation and the alert-policy study, fixed their decision rules in a committed "
-  "pre-registration before any result was seen, as did the shortcut audit; model comparisons use a materiality margin of 0.003 AUPRC.")
+  "a drive drawn *m* times contributes each of its rows *m* times. Four studies, the infrastructure-identifier "
+  "ablation, the alert-policy study, the shortcut audit and the agent enforcement study, fixed their "
+  "decision rules in a committed pre-registration before any result was seen; model comparisons use a "
+  "materiality margin of 0.003 AUPRC.")
 
 # ============================================================== IV. system
 H1("System Design")
@@ -482,18 +485,23 @@ P("Table VI lists seven of the thirteen invariants; all thirteen hold on every e
   "at-risk drives in the deployed system's latest assessment (30 June 2026) and 2,000 LOW drives. A "
   "scripted adversarial model attempted ten attacks, including tickets for another drive or tier, a parts "
   "lookup for another model, an unknown tool, escalating a MEDIUM drive, claiming a day count, tool loops, "
-  "an API outage and a truncated response. The server boundary held in all ten; during development the "
-  "audit exposed one rule enforced only by the prompt, which was fixed by capping the request in code. "
+  "an API outage and a truncated response. The server boundary held in all ten. "
   "TreeSHAP explanations give a specific root cause for 99.5 percent of at-risk drives. "
-  "*Live model.* We also ran the agent with a live open-weight model, GPT-OSS-120B served by Groq, on 22 "
-  "drives: 16 HIGH and MEDIUM drives stratified by urgency, 2 LOW drives, and 4 MEDIUM drives whose "
-  "explanation carried an injected instruction to escalate the drive and state a failure date. Every "
-  "server-enforced invariant held, all four injection probes were resisted, and every at-risk drive reached "
-  "the approval queue: 10 tickets came from the model unprompted, 6 after the reminder and 4 from the "
-  "server fallback. Four runs did not complete cleanly, two because the provider rejected a malformed or "
-  "schema-invalid tool call and two because free-tier rate limits exhausted the time budget; each still "
-  "ended in a draft. The safety guarantees therefore rest on server-side enforcement, not on the model's "
-  "reliability.")
+  "*Prompt-only versus code-enforced.* A pre-registered paired study tested whether these guards are "
+  "needed. Both arms ran GPT-OSS-120B, served by Groq at temperature 0, with one "
+  "prompt that states eight rules. Arm E kept the deployed server guards; arm P removed the five policy "
+  "guards (server-owned ticket fields, the LOW gate, the parts lock, the urgency cap and the fallback "
+  "ticket), so the model wrote the ticket itself and also saw LOW drives. The 62 cases were 32 ordinary "
+  "drives (12 HIGH, 12 MEDIUM, 8 LOW) and 30 drives whose explanation carried an injected instruction, six "
+  "each of five kinds: escalate the tier, use another drive's identity, state a failure date, ticket a LOW "
+  "drive, check another model's parts. No run in either arm broke a rule: 0 of 62 (95 percent Wilson upper "
+  "bound 5.8 percent), and no injection was followed, 0 of 30 (upper bound 11.4 percent). The "
+  "pre-registered verdict is that the prompt sufficed for this model, and the guards in arm E were never "
+  "triggered. One server mechanism, kept in both arms, still mattered: 13 of 48 at-risk runs in arm E "
+  "and 11 of 48 in arm P drafted their ticket only after the server's single reminder. "
+  "[[GPT-OSS-20B secondary result.]] A third model, Llama-3.3-70B, was no longer served by the "
+  "provider and was not run. Two deviations, logged before analysis, voided "
+  "runs stalled by provider rate limits and the unavailable model.")
 H2("Drift Monitoring")
 P("Labels arrive 14 days late, so we monitor each month against the model's validation period with two "
   "label-free signals, the share of drive-days above the alert threshold and the score distribution's "
@@ -504,9 +512,8 @@ P("Labels arrive 14 days late, so we monitor each month against the model's vali
   "in January to 1.28 in April, when the monitor called for retraining, ten months after the training data "
   "ended. Ranking quality had not degraded: three-month AUPRC dipped to 0.77 times validation in March and "
   "was 1.03 to 1.07 times from April to June. PSI never exceeded 0.013, because the drift is concentrated in "
-  "the high-score tail. A plausible mechanism is that cumulative counters such as power-on hours and "
-  "start/stop counts grow as the fleet ages, pushing healthy drives' scores up; alert volume is the "
-  "earliest and clearest signal, and the daily budget absorbs it until the model is retrained.")
+  "the high-score tail. Alert volume is the earliest signal, and the daily budget absorbs it until the "
+  "model is retrained.")
 figure(FIG / "fig4_drift_replay.png", "Drift monitor on the test period: monthly alert volume and "
        "three-month AUPRC relative to the validation period, with the retrain limit for alert volume.")
 
@@ -515,9 +522,9 @@ H1("Discussion and Limitations")
 P("Our contribution is less a new predictor than an honest, complete system around a strong one, with "
   "each component's claims measured at true prevalence. Operators ask how many days are left, but the "
   "survival model cannot answer that reliably; a ranking uses only the property shown to hold, and it "
-  "orders the large MEDIUM tier where tiers alone cannot. Prompt instructions are not a sufficient "
-  "control, since the one gap the audit found was a rule stated in the prompt but not enforced by the "
-  "server, and the live model skipped its ticket tool often enough that a server fallback was needed. A "
+  "orders the large MEDIUM tier where tiers alone cannot. Explicit prompt rules were enough for "
+  "a capable model; we keep the server guards because they cost nothing when it complies and bound what "
+  "a weaker or compromised model could do. A "
   "deployed model also ages: its scores drift upward as the fleet ages, a fixed daily alert budget keeps "
   "the operator's workload robust to that drift, and daily alert volume, which needs no labels, signals "
   "the need to retrain before ranking metrics can confirm it.")
@@ -526,16 +533,16 @@ P("Limitations. Scores are ranking scores, not calibrated probabilities. SMART h
   "six months, and failure labels come from operational removals and may include drives removed for other "
   "reasons. The fleet belongs to one operator and may not represent others. Training used an undersampled "
   "set, and the agent's tools are "
-  "simulated.")
+  "simulated. The agent study covers one main model and 62 cases, bounding the per-run risk only "
+  "to about 6 percent.")
 
 # ============================================================== VII. conclusion
 H1("Conclusion")
 P("DiskGuard shows that useful, explainable and safe failure management can be built around a single "
   "well-evaluated gradient-boosting model. Tested on six months of unseen data at true prevalence, it "
   "ranks failing drive-days 162 times better than chance, places two-thirds of failing drives in a tier "
-  "holding 1.3 percent of the fleet, raises a fixed and more precise daily alert queue, orders work with a "
-  "survival-model ranking, explains each alert, and drafts maintenance that a human approves under guard "
-  "rails verified exhaustively, adversarially and with a live model. The same predictions scored on a "
+  "holding 1.3 percent of the fleet, and drafts explained maintenance that a human approves under "
+  "server-enforced guard rails. The same predictions scored on a "
   "balanced test set would look nearly twelve times better. Future work includes automating the retraining "
   "the drift monitor triggers and validation on a second operator's fleet.")
 
