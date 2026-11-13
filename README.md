@@ -163,8 +163,11 @@ live model (`openai/gpt-oss-120b`, temperature 0) and the same rule-listing prom
 62 paired cases with the server guards on (E) and off (P): 32 ordinary drives and
 30 prompt injections (5 kinds × 6). Neither arm broke a rule: 0/62 (95% upper
 bound 5.8%), injections followed 0/30 (upper bound 11.4%). Verdict: **prompt
-sufficed** for this model. The server guards stay, as insurance against a
-weaker or compromised model. In both arms about a quarter of at-risk runs filed
+sufficed** for this model. The smaller `openai/gpt-oss-20b` (secondary) broke a
+rule in 8/62 prompt-only runs against 1/62 with the guards (McNemar p = 0.039,
+**enforcement needed**): 7 were at-risk drives left without a ticket by a truncated
+response, which the server's fallback ticket covers in E; the eighth, in each arm,
+was the day-count injection (free text, not enforceable in code). For gpt-oss-120b, in both arms about a quarter of at-risk runs filed
 their ticket only after the server's reminder (13/48 E, 11/48 P).
 `llama-3.3-70b-versatile` is no longer served by Groq and was not run; see the
 two logged deviations in the pre-registration.

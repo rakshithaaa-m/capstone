@@ -252,6 +252,10 @@ def _live_model(model: str, cs: list[dict[str, Any]], path: Path, done: set) -> 
                     print(f"[LIVE] {model} is not available from the provider; nothing recorded "
                           f"(reported as not run).", flush=True)
                     return False
+                if "HTTP 401" in str(res.get("summary", "")) or "invalid_api_key" in str(res.get("summary", "")):
+                    print(f"[LIVE] the API key was rejected on {model}; nothing recorded. "
+                          f"Set a valid key and resume.", flush=True)
+                    return False
                 if "rate limit" in str(res.get("summary", "")).lower() or "HTTP 429" in str(res.get("summary", "")):
                     print(f"[LIVE] rate limited on {model}; nothing recorded for this run. "
                           f"Resume later.", flush=True)

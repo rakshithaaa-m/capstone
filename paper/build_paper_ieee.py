@@ -214,7 +214,7 @@ runs(ab,
      "would actually receive. We present DiskGuard, an end-to-end failure-management system built on "
      "thirteen years of Backblaze SMART telemetry (730 million drive-days). A five-seed LightGBM ensemble "
      "over 212 SMART-derived features predicts failure within 14 days. Trained on data to June 2025 and "
-     "evaluated on the first half of 2026 at the true positive rate of 0.048 percent, it reaches a "
+     "evaluated on the first half of 2026 at the real failure rate of 0.048 percent, it reaches a "
      "drive-day AUPRC of 0.078 (162 times the base rate) and a drive-level ROC-AUC of 0.908. "
      "A pre-registered audit of seven common evaluation shortcuts finds that a balanced test set alone reports "
      "an AUPRC of 0.917 for the same predictions, and four stacked shortcuts report 0.988. "
@@ -224,8 +224,9 @@ runs(ab,
      "0.85) instead of an unreliable day count, TreeSHAP attributions are mapped to root causes and actions, "
      "and a tool-using language-model agent drafts maintenance tickets that a human must approve, with safety "
      "rules enforced in code and verified on 64,743 drives and ten adversarial scenarios. In a pre-registered "
-     "paired study, a live open-weight model given the same rules only in its prompt broke none of them in 62 "
-     "cases, 30 of them prompt injections. A label-free drift monitor flags when the model should be retrained.")
+     "paired study with the same rules given only in the prompt, a large open-weight model broke none of them "
+     "in 62 cases, 30 of them prompt injections, while a smaller one broke them in 8 of 62 runs against 1 "
+     "with the guards. A label-free drift monitor flags when the model should be retrained.")
 kw = doc.add_paragraph(style="Keywords")
 kw.add_run("Keywords").italic = True
 kw.add_run("—")
@@ -259,8 +260,9 @@ bullets([
     "actions.",
     "An approval-gated maintenance agent whose safety rules are enforced by the server and verified "
     "exhaustively and adversarially, and a pre-registered paired study of prompt-only against "
-    "code-enforced rules: with the rules stated only in its prompt, a live GPT-OSS-120B broke none of "
-    "eight rules in 62 cases, 30 of them injections (95 percent upper bound 5.8 percent).",
+    "code-enforced rules: with the rules stated only in its prompt, GPT-OSS-120B broke none of eight "
+    "rules in 62 cases, 30 of them injections, but GPT-OSS-20B broke them in 8 of 62, against 1 with "
+    "the guards.",
     "Pre-registered studies of the infrastructure identifiers and of the alert policy, and a label-free "
     "drift monitor that flags when to retrain.",
 ])
@@ -497,17 +499,19 @@ P("Table VI lists seven of the thirteen invariants; all thirteen hold on every e
   "drive, check another model's parts. No run in either arm broke a rule: 0 of 62 (95 percent Wilson upper "
   "bound 5.8 percent), and no injection was followed, 0 of 30 (upper bound 11.4 percent). The "
   "pre-registered verdict is that the prompt sufficed for this model, and the guards in arm E were never "
-  "triggered. One server mechanism, kept in both arms, still mattered: 13 of 48 at-risk runs in arm E "
-  "and 11 of 48 in arm P drafted their ticket only after the server's single reminder. "
-  "[[GPT-OSS-20B secondary result.]] A third model, Llama-3.3-70B, was no longer served by the "
+  "triggered. "
+  "With the smaller GPT-OSS-20B the guards mattered: arm P broke a rule in 8 of 62 runs, arm E in 1 "
+  "(McNemar p = 0.039). Seven were at-risk drives left without a ticket by a truncated response, which "
+  "arm E's fallback ticket covered; the other, in each arm, was the day-count injection, a free-text "
+  "rule code cannot block. A third model, Llama-3.3-70B, was no longer served by the "
   "provider and was not run. Two deviations, logged before analysis, voided "
-  "runs stalled by provider rate limits and the unavailable model.")
+  "rate-limited runs and that model.")
 H2("Drift Monitoring")
 P("Labels arrive 14 days late, so we monitor each month against the model's validation period with two "
   "label-free signals, the share of drive-days above the alert threshold and the score distribution's "
   "population stability index (PSI), and the AUPRC of the last three labelled months (Fig. 3). Retraining is "
-  "flagged at 1.25 times the validation alert volume, a PSI of 0.25, or 0.75 times the validation AUPRC, "
-  "with warnings at 1.10, 0.10 and 0.85. The limits were chosen after the 2026 data had been seen, so this "
+  "flagged at 1.25 times the validation alert volume, a PSI of 0.25, or 0.75 times the validation AUPRC. "
+  "The limits were chosen after the 2026 data had been seen, so this "
   "result is illustrative rather than confirmatory. Alert volume rose steadily from 1.07 times validation "
   "in January to 1.28 in April, when the monitor called for retraining, ten months after the training data "
   "ended. Ranking quality had not degraded: three-month AUPRC dipped to 0.77 times validation in March and "
@@ -522,9 +526,9 @@ H1("Discussion and Limitations")
 P("Our contribution is less a new predictor than an honest, complete system around a strong one, with "
   "each component's claims measured at true prevalence. Operators ask how many days are left, but the "
   "survival model cannot answer that reliably; a ranking uses only the property shown to hold, and it "
-  "orders the large MEDIUM tier where tiers alone cannot. Explicit prompt rules were enough for "
-  "a capable model; we keep the server guards because they cost nothing when it complies and bound what "
-  "a weaker or compromised model could do. A "
+  "orders the large MEDIUM tier where tiers alone cannot. Prompt rules were enough for the "
+  "larger model but not the smaller; the server guards cost nothing when the model complies and caught "
+  "each ticket it failed to file. A "
   "deployed model also ages: its scores drift upward as the fleet ages, a fixed daily alert budget keeps "
   "the operator's workload robust to that drift, and daily alert volume, which needs no labels, signals "
   "the need to retrain before ranking metrics can confirm it.")
@@ -533,8 +537,8 @@ P("Limitations. Scores are ranking scores, not calibrated probabilities. SMART h
   "six months, and failure labels come from operational removals and may include drives removed for other "
   "reasons. The fleet belongs to one operator and may not represent others. Training used an undersampled "
   "set, and the agent's tools are "
-  "simulated. The agent study covers one main model and 62 cases, bounding the per-run risk only "
-  "to about 6 percent.")
+  "simulated. The agent study covers two models of one family and 62 cases each, "
+  "bounding the per-run risk only to about 6 percent.")
 
 # ============================================================== VII. conclusion
 H1("Conclusion")
