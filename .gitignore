@@ -99,3 +99,6 @@ archive/model1/models/urgency/*_preds.csv
 models_model2_ablation/
 # Shortcut-audit intermediates (multi-GB), regenerable with 38_shortcut_audit.py
 results_shortcuts/_work/
+
+# Stage 40 per-row 2026 scores (212 MB; regenerate with: python 40_drive_holdout_cv.py predict)
+results_drive_holdout/test_scores.parquet

@@ -818,7 +818,7 @@ def render_prediction(context: dict[str, Any], compact: bool = False) -> None:
         "—" if urgency is None else f"sooner than {float(urgency):.0f}%",
         help=(
             "Share of the fleet the survival model expects to outlive this drive "
-            "(test C-index 0.75). A ranking for ordering work, not a day count."
+            "(test C-index 0.847). A ranking for ordering work, not a day count."
         ),
     )
     score_bar(score, tier, tier_source)

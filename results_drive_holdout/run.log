@@ -1,0 +1,116 @@
+[ASSIGN] 468,070 training-window drives -> 5 folds [93614, 93614, 93614, 93614, 93614] -> results_drive_holdout\drive_folds.csv
+[TRAIN fold 1] 3,418,984 rows (311,562 positives); removed 852,412 rows of held-out drives
+[TRAIN fold 1] seed 42 fitted in 1.2 min
+[TRAIN fold 1] seed 7 fitted in 1.1 min
+[TRAIN fold 1] seed 13 fitted in 1.1 min
+[TRAIN fold 1] seed 99 fitted in 1.0 min
+[TRAIN fold 1] seed 23 fitted in 1.0 min
+[TRAIN fold 2] 3,418,122 rows (311,106 positives); removed 853,274 rows of held-out drives
+[TRAIN fold 2] seed 42 fitted in 1.0 min
+[TRAIN fold 2] seed 7 fitted in 1.0 min
+[TRAIN fold 2] seed 13 fitted in 1.0 min
+[TRAIN fold 2] seed 99 fitted in 2.6 min
+[TRAIN fold 2] seed 23 fitted in 2.7 min
+[TRAIN fold 3] 3,415,710 rows (312,375 positives); removed 855,686 rows of held-out drives
+[TRAIN fold 3] seed 42 fitted in 2.7 min
+[TRAIN fold 3] seed 7 fitted in 2.7 min
+[TRAIN fold 3] seed 13 fitted in 2.7 min
+[TRAIN fold 3] seed 99 fitted in 2.7 min
+[TRAIN fold 3] seed 23 fitted in 2.7 min
+[TRAIN fold 4] 3,416,978 rows (308,948 positives); removed 854,418 rows of held-out drives
+[TRAIN fold 4] seed 42 fitted in 2.7 min
+[TRAIN fold 4] seed 7 fitted in 2.7 min
+[TRAIN fold 4] seed 13 fitted in 2.7 min
+[TRAIN fold 4] seed 99 fitted in 2.7 min
+[TRAIN fold 4] seed 23 fitted in 2.7 min
+[TRAIN fold 5] 3,415,790 rows (309,677 positives); removed 855,606 rows of held-out drives
+[TRAIN fold 5] seed 42 fitted in 2.7 min
+[TRAIN fold 5] seed 7 fitted in 2.7 min
+[TRAIN fold 5] seed 13 fitted in 1.8 min
+[TRAIN fold 5] seed 99 fitted in 1.0 min
+[TRAIN fold 5] seed 23 fitted in 1.0 min
+[PREDICT] part_00.parquet (1.1 min)
+[PREDICT] part_01.parquet (2.1 min)
+[PREDICT] part_02.parquet (3.1 min)
+[PREDICT] part_03.parquet (4.2 min)
+[PREDICT] part_04.parquet (5.3 min)
+[PREDICT] part_05.parquet (6.3 min)
+[PREDICT] part_06.parquet (7.4 min)
+[PREDICT] part_07.parquet (8.5 min)
+[PREDICT] part_08.parquet (9.6 min)
+[PREDICT] part_09.parquet (10.6 min)
+[PREDICT] part_10.parquet (11.7 min)
+[PREDICT] part_11.parquet (12.7 min)
+[PREDICT] part_12.parquet (13.7 min)
+[PREDICT] part_13.parquet (14.7 min)
+[PREDICT] part_14.parquet (15.8 min)
+[PREDICT] part_15.parquet (16.8 min)
+[PREDICT] part_16.parquet (17.8 min)
+[PREDICT] part_17.parquet (18.8 min)
+[PREDICT] part_18.parquet (19.8 min)
+[PREDICT] part_19.parquet (20.8 min)
+[PREDICT] part_20.parquet (21.8 min)
+[PREDICT] part_21.parquet (22.8 min)
+[PREDICT] part_22.parquet (23.8 min)
+[PREDICT] part_23.parquet (24.8 min)
+[PREDICT] part_24.parquet (25.8 min)
+[PREDICT] part_25.parquet (26.8 min)
+[PREDICT] part_26.parquet (27.8 min)
+[PREDICT] part_27.parquet (28.9 min)
+[PREDICT] part_28.parquet (29.9 min)
+[PREDICT] part_29.parquet (30.9 min)
+[PREDICT] part_30.parquet (31.9 min)
+[PREDICT] part_31.parquet (32.9 min)
+[PREDICT] part_32.parquet (33.9 min)
+[PREDICT] part_33.parquet (34.8 min)
+[PREDICT] part_34.parquet (35.8 min)
+[PREDICT] part_35.parquet (36.8 min)
+[PREDICT] part_36.parquet (37.8 min)
+[PREDICT] part_37.parquet (38.8 min)
+[PREDICT] part_38.parquet (39.8 min)
+[PREDICT] part_39.parquet (40.8 min)
+[PREDICT] part_40.parquet (41.7 min)
+[PREDICT] part_41.parquet (42.7 min)
+[PREDICT] part_42.parquet (43.7 min)
+[PREDICT] part_43.parquet (44.7 min)
+[PREDICT] part_44.parquet (45.6 min)
+[PREDICT] part_45.parquet (46.6 min)
+[PREDICT] part_46.parquet (47.6 min)
+[PREDICT] part_47.parquet (48.5 min)
+[PREDICT] part_48.parquet (49.5 min)
+[PREDICT] part_49.parquet (50.5 min)
+[PREDICT] part_50.parquet (51.4 min)
+[PREDICT] part_51.parquet (52.4 min)
+[PREDICT] part_52.parquet (53.4 min)
+[PREDICT] part_53.parquet (54.3 min)
+[PREDICT] part_54.parquet (55.3 min)
+[PREDICT] part_55.parquet (56.3 min)
+[PREDICT] part_56.parquet (57.3 min)
+[PREDICT] part_57.parquet (58.2 min)
+[PREDICT] part_58.parquet (59.2 min)
+[PREDICT] part_59.parquet (60.2 min)
+[SAVE] results_drive_holdout\test_scores.parquet
+[EVAL] fold 1 done
+[EVAL] fold 2 done
+[EVAL] fold 3 done
+[EVAL] fold 4 done
+[EVAL] fold 5 done
+[EVAL] fold pooled done
+  fold  drives  drive_days  failing_drives  model  auprc  x_chance  drive_roc_auc  high_catch  high_med_catch  precision_at_alert  recall_at_alert
+     1   63900    10497927             464 unseen 0.0661  132.0488         0.9015      0.7004          0.8362              0.0353           0.5633
+     1   63900    10497927             464   seen 0.0725  144.9310         0.9048      0.7026          0.8384              0.0356           0.5686
+     2   63657    10458084             450 unseen 0.0728  148.3755         0.9214      0.7156          0.8533              0.0346           0.5844
+     2   63657    10458084             450   seen 0.0720  146.8370         0.9123      0.7178          0.8511              0.0340           0.5809
+     3   63924    10502604             480 unseen 0.0754  148.2487         0.9193      0.7271          0.8688              0.0350           0.5821
+     3   63924    10502604             480   seen 0.0783  153.9569         0.9188      0.7271          0.8646              0.0362           0.5900
+     4   63573    10448035             435 unseen 0.0733  155.2706         0.9325      0.6989          0.8782              0.0332           0.5887
+     4   63573    10448035             435   seen 0.0766  162.1784         0.9284      0.7080          0.8759              0.0340           0.5946
+     5   64079    10528984             459 unseen 0.0823  166.9024         0.9142      0.7211          0.8497              0.0353           0.5938
+     5   64079    10528984             459   seen 0.0850  172.3609         0.9152      0.7255          0.8519              0.0361           0.6094
+pooled  319133    52435634            2288 unseen 0.0729  147.8396         0.9176      0.7128          0.8571              0.0347           0.5823
+pooled  319133    52435634            2288   seen 0.0763  154.8353         0.9158      0.7163          0.8562              0.0352           0.5886
+         drives            drive_days             failing_drives            auprc          x_chance          drive_roc_auc         high_catch         high_med_catch         precision_at_alert         recall_at_alert        
+           mean       std        mean         std           mean      std    mean     std      mean      std          mean     std       mean     std           mean     std               mean     std            mean     std
+model                                                                                                                                                                                                                          
+seen    63826.6  207.1577  10487126.8  33465.9016          457.6  16.6823  0.0769  0.0053  156.0528  11.3633        0.9159  0.0087     0.7162  0.0107         0.8564  0.0143             0.0352  0.0011          0.5887  0.0152
+unseen  63826.6  207.1577  10487126.8  33465.9016          457.6  16.6823  0.0740  0.0058  150.1692  12.6618        0.9178  0.0113     0.7126  0.0125         0.8572  0.0165             0.0347  0.0009          0.5825  0.0116
