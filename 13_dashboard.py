@@ -946,10 +946,80 @@ def render_drift_panel(results_dir: str) -> None:
     st.caption(
         "Alert volume and score shift need no labels; AUPRC uses rows with 14 days of "
         "follow-up. On RETRAIN, retrain on the most recent labelled data with the same "
-        "pipeline (29_retrain_2026.py)."
+        "pipeline (automatic: 43_auto_retrain.py, see below)."
     )
     with st.expander("Monthly values"):
         st.dataframe(monthly, hide_index=True, width="stretch")
+
+
+AUTORETRAIN_DIR = Path("results_autoretrain")
+
+
+def render_retrain_panel() -> None:
+    """Automatic retraining (43_auto_retrain.py): drift trigger -> retrain -> quality gate ->
+    promotion request that waits for operator approval."""
+    req_path = AUTORETRAIN_DIR / "promotion_request.json"
+    if not req_path.exists():
+        return
+    req = json.loads(req_path.read_text())
+    replay_path = AUTORETRAIN_DIR / "replay.json"
+    replay = json.loads(replay_path.read_text()) if replay_path.exists() else None
+
+    st.markdown("### Automatic retraining")
+    status = req["status"]
+    style = {"PROMOTE_PENDING_APPROVAL": "metric-medium", "APPROVED_DEPLOYED": "metric-low",
+             "REJECTED_KEEP_CHAMPION": "metric-high"}.get(status, "")
+    label = {"PROMOTE_PENDING_APPROVAL": "Awaiting approval", "APPROVED_DEPLOYED": "Approved",
+             "REJECTED_KEEP_CHAMPION": "Rejected"}.get(status, status)
+    cols = st.columns(4, gap="medium")
+    with cols[0]:
+        metric_card("Promotion", label, f"triggered by RETRAIN in {req['retrain_month']}", style)
+    with cols[1]:
+        metric_card("Retrained on", f"{req['train_rows']:,} rows",
+                    f"{req['new_rows']:,} newly labelled · data to {req['train_end']}")
+    with cols[2]:
+        metric_card("Quality gate AUPRC", f"{req['gate_auprc_challenger']:.3f}",
+                    f"current model {req['gate_auprc_champion']:.3f} · {req['gate'][0]} to {req['gate'][1]}")
+    with cols[3]:
+        metric_card("New alert threshold", f"{req['challenger_threshold']:.3f}",
+                    "restores the planned alert volume")
+
+    if replay:
+        ch, nw = replay["champion_at_0.73"], replay["challenger_at_recalibrated"]
+        st.dataframe(pd.DataFrame({
+            "Measure (after the trigger, " + " to ".join(replay["window"]) + ")":
+                ["Drive-day AUPRC", "Alert volume vs plan", "Alert precision", "Recall"],
+            "Current model": [f"{replay['auprc_champion']:.4f}", f"{ch['alert_ratio']:.2f}×",
+                              f"{ch['precision']:.1%}", f"{ch['recall']:.1%}"],
+            "Retrained model": [f"{replay['auprc_challenger']:.4f}", f"{nw['alert_ratio']:.2f}×",
+                                f"{nw['precision']:.1%}", f"{nw['recall']:.1%}"],
+        }), hide_index=True, width="stretch")
+
+    if status == "PROMOTE_PENDING_APPROVAL":
+        st.warning("The retrained model passed the quality gate. It is not used until an operator approves it.",
+                   icon="⏸️")
+        if st.button("Approve and deploy retrained model", type="primary"):
+            req["status"] = "APPROVED_DEPLOYED"
+            req["approved_at"] = pd.Timestamp.now().isoformat(timespec="seconds")
+            req_path.write_text(json.dumps(req, indent=2))
+            (AUTORETRAIN_DIR / "deployed_model.json").write_text(json.dumps(
+                {"model_dir": "models_autoretrain", "threshold": req["challenger_threshold"],
+                 "approved_at": req["approved_at"]}, indent=2))
+            st.rerun()
+    elif status == "APPROVED_DEPLOYED":
+        st.success(f"Approved by the operator at {req.get('approved_at', 'unknown time')}; "
+                   "the retrained model is the deployed model.", icon="✅")
+        if st.button("Undo approval (demo reset)"):
+            req["status"] = "PROMOTE_PENDING_APPROVAL"
+            req.pop("approved_at", None)
+            req_path.write_text(json.dumps(req, indent=2))
+            (AUTORETRAIN_DIR / "deployed_model.json").unlink(missing_ok=True)
+            st.rerun()
+    else:
+        st.error("The retrained model failed the quality gate; the current model stays.")
+    st.caption("Pipeline: drift monitor RETRAIN → retrain on newly labelled data with the same recipe → "
+               "quality gate on the last labelled days → recalibrated threshold → human approval "
+               "(43_auto_retrain.py).")
 
 
 def render_tier_queue(results_dir: str, source_version: str) -> None:
@@ -1068,6 +1138,7 @@ def render_model_health_section(
         st.info("Model metrics are not available yet.")
 
     render_drift_panel(results_dir)
+    render_retrain_panel()
 
     source_text = (
         "Indexed drive-status table"

@@ -1,0 +1,25 @@
+{
+  "started": "2026-12-03T13:42:58",
+  "retrain_month": "2026-04",
+  "trigger": "2026-05-01",
+  "last_labelled": "2026-04-16",
+  "train_end": "2026-03-16",
+  "reference_alert_rate": 0.0063935345308002685,
+  "gate": [
+    "2026-03-31",
+    "2026-04-16"
+  ],
+  "train_rows": 4852394,
+  "train_pos": 426545,
+  "new_rows": 580998,
+  "new_pos": 38128,
+  "gate_rows": 5889136,
+  "gate_pos": 3831,
+  "gate_auprc_champion": 0.10922118386093771,
+  "gate_auprc_challenger": 0.11725688956236438,
+  "gate_alert_ratio_champion": 1.27450062073471,
+  "challenger_threshold": 0.7137158478756838,
+  "gate_margin": 0.003,
+  "status": "PROMOTE_PENDING_APPROVAL",
+  "finished": "2026-12-03T14:08:48"
+}

@@ -1,0 +1,7 @@
+{
+  "candidate": "C2",
+  "val_auprc": 0.09272847533411588,
+  "single_seed_min": 0.09061282371950839,
+  "single_seed_max": 0.0932723658211696,
+  "train_rows": 4271396
+}

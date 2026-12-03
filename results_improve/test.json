@@ -1,0 +1,15 @@
+{
+  "adopted": "C2",
+  "rows": 57594607,
+  "positives": 27639,
+  "drives": 363405,
+  "test_auprc_shipped": 0.07789260655529487,
+  "test_auprc_new": 0.0807058396443435,
+  "diff": 0.002813233089048628,
+  "diff_ci95": [
+    0.0001491753685334651,
+    0.005902079943188335
+  ],
+  "share_of_resamples_new_better": 0.975,
+  "bootstrap": "drive-cluster, B=200, seed 42"
+}

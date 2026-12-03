@@ -1,0 +1,59 @@
+[TRIGGER] RETRAIN in 2026-04 -> job on 2026-05-01; train to 2026-03-16, gate 2026-03-31..2026-04-16
+[DATA] 4,852,394 rows (426,545 positives), 580,998 new
+[TRAIN] seed 42 in 1.6 min
+[TRAIN] seed 7 in 1.5 min
+[TRAIN] seed 13 in 1.5 min
+[TRAIN] seed 99 in 1.4 min
+[TRAIN] seed 23 in 1.5 min
+{
+  "started": "2026-12-03T13:42:58",
+  "retrain_month": "2026-04",
+  "trigger": "2026-05-01",
+  "last_labelled": "2026-04-16",
+  "train_end": "2026-03-16",
+  "reference_alert_rate": 0.0063935345308002685,
+  "gate": [
+    "2026-03-31",
+    "2026-04-16"
+  ],
+  "train_rows": 4852394,
+  "train_pos": 426545,
+  "new_rows": 580998,
+  "new_pos": 38128,
+  "gate_rows": 5889136,
+  "gate_pos": 3831,
+  "gate_auprc_champion": 0.10922118386093771,
+  "gate_auprc_challenger": 0.11725688956236438,
+  "gate_alert_ratio_champion": 1.27450062073471,
+  "challenger_threshold": 0.7137158478756838,
+  "gate_margin": 0.003,
+  "status": "PROMOTE_PENDING_APPROVAL",
+  "finished": "2026-12-03T14:08:48"
+}
+[REPLAY] scored 16,566,177 rows (29.2 min)
+{
+  "window": [
+    "2026-05-01",
+    "2026-06-16"
+  ],
+  "rows": 16566177,
+  "positives": 7556,
+  "auprc_champion": 0.07312812014709592,
+  "auprc_challenger": 0.07857015278748183,
+  "champion_at_0.73": {
+    "alert_ratio": 1.272597714574292,
+    "precision": 0.03214654014793492,
+    "recall": 0.5734515616728427
+  },
+  "challenger_at_recalibrated": {
+    "alert_ratio": 0.9863531581901406,
+    "precision": 0.039714370495161334,
+    "recall": 0.5491000529380625
+  },
+  "challenger_threshold": 0.7137158478756838,
+  "auprc_diff": 0.00544203264038591,
+  "auprc_diff_ci95": [
+    -0.00025016997180655456,
+    0.010820563824734291
+  ]
+}

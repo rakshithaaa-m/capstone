@@ -102,3 +102,12 @@ results_shortcuts/_work/
 
 # Stage 40 per-row 2026 scores (212 MB; regenerate with: python 40_drive_holdout_cv.py predict)
 results_drive_holdout/test_scores.parquet
+
+# Stage 41 candidate ensembles other than the selected C2 (about 220 MB; regenerate with 41_improve_study.py)
+models_improve/C0/
+models_improve/C1/
+models_improve/C3a/
+models_improve/C3b/
+models_improve/C4a/
+models_improve/C4b/
+models_improve/C5/
