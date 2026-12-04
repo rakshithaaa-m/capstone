@@ -1454,7 +1454,7 @@ def main() -> None:
         st.stop()
 
     with st.sidebar:
-        st.markdown('<div class="brand">DISK<span>GUARD</span></div>', unsafe_allow_html=True)
+        st.markdown('<div class="brand">HDD<span> RISK</span></div>', unsafe_allow_html=True)
         st.markdown(
             '<div class="brand-sub">Predictive maintenance<br>control room</div>',
             unsafe_allow_html=True,
