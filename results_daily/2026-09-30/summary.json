@@ -1,0 +1,30 @@
+{
+  "date": "2026-09-30",
+  "model": "shipped",
+  "drives_scored": 369953,
+  "tiers": {
+    "HIGH": 3321,
+    "MEDIUM": 57432,
+    "LOW": 309200
+  },
+  "alerts_at_threshold": 3200,
+  "alert_threshold": 0.73,
+  "alert_ratio_vs_plan": 1.3528897605348154,
+  "queue_size": 2074,
+  "feature_seconds": 130.4,
+  "total_seconds": 174.9,
+  "check": {
+    "reference": "batch pipeline (44_fresh_q3_2026.py), shipped model",
+    "matched_drives": 369953,
+    "drives_today": 369953,
+    "max_abs_score_diff": 0.15717733445326904,
+    "share_diff_over_1e-4": 0.004987119985511673,
+    "same_alert_at_0.73": 0.9999540482169357,
+    "alerts_daily_vs_batch": [
+      3200,
+      3209
+    ],
+    "same_tier": 0.9998864720653705,
+    "queue_overlap_top_k": 0.9951783992285439
+  }
+}

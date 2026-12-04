@@ -111,3 +111,6 @@ models_improve/C3b/
 models_improve/C4a/
 models_improve/C4b/
 models_improve/C5/
+
+# live operations state (ticket store)
+operations/

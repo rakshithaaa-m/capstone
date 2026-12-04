@@ -50,6 +50,8 @@ def _load_agent_module():
 
 
 _AGENT = _load_agent_module()
+sys.path.insert(0, str(Path(__file__).parent))
+import ticket_store as TICKETS  # noqa: E402
 
 
 CUSTOM_CSS = """
@@ -1022,6 +1024,41 @@ def render_retrain_panel() -> None:
                "(43_auto_retrain.py).")
 
 
+DAILY_DIR = Path("results_daily")
+
+
+def render_daily_run_panel() -> None:
+    """Latest nightly scoring run (score_day.py): one day of raw SMART data -> alert queue."""
+    latest = DAILY_DIR / "latest.json"
+    if not latest.exists():
+        return
+    day = json.loads(latest.read_text())["date"]
+    summ_path, queue_path = DAILY_DIR / day / "summary.json", DAILY_DIR / day / "queue.csv"
+    if not summ_path.exists() or not queue_path.exists():
+        return
+    s = json.loads(summ_path.read_text())
+    st.markdown("### Daily run")
+    cols = st.columns(4, gap="medium")
+    ratio = s["alert_ratio_vs_plan"]
+    with cols[0]:
+        metric_card("Scored day", s["date"], f"{s['drives_scored']:,} drives · model: {s['model']}")
+    with cols[1]:
+        metric_card("HIGH / MEDIUM", f"{s['tiers']['HIGH']:,} / {s['tiers']['MEDIUM']:,}",
+                    f"{s['tiers']['LOW']:,} LOW", "metric-high" if s["tiers"]["HIGH"] else "")
+    with cols[2]:
+        metric_card("Alerts at threshold", f"{s['alerts_at_threshold']:,}",
+                    f"threshold {s['alert_threshold']:.3f} · {ratio:.2f}× plan",
+                    "metric-medium" if ratio >= 1.10 else "metric-low")
+    with cols[3]:
+        metric_card("Run time", f"{s['total_seconds']:.0f} s", f"features {s['feature_seconds']:.0f} s")
+    q = pd.read_csv(queue_path)
+    st.dataframe(q.head(50).assign(score=q["score"].head(50).round(3),
+                                   urgency_pct=q["urgency_pct"].head(50).round(0)),
+                 hide_index=True, width="stretch")
+    st.caption(f"Top 50 of the {len(q):,}-drive daily queue. "
+               f"Produced by `python score_day.py --date {s['date']}`.")
+
+
 def render_tier_queue(results_dir: str, source_version: str) -> None:
     st.markdown("### Operational queue")
     st.caption(
@@ -1139,6 +1176,7 @@ def render_model_health_section(
 
     render_drift_panel(results_dir)
     render_retrain_panel()
+    render_daily_run_panel()
 
     source_text = (
         "Indexed drive-status table"
@@ -1300,9 +1338,81 @@ def render_agent_workspace(
             hide_index=True,
             width="stretch",
         )
+        render_ticket_decision(result)
     st.markdown("### Tool trace")
     render_trace(result.get("tool_trace", []))
     st.caption("Operator approval is required before any ticket, replacement, or scheduling action is executed.")
+
+
+TICKET_BADGE = {"draft": "⏸️ Draft, awaiting operator", "approved": "✅ Approved work order",
+                "rejected": "✖️ Rejected", "done": "✔️ Done"}
+
+
+def render_ticket_decision(result: dict[str, Any]) -> None:
+    """Save the agent's draft to the ticket store and let a named operator approve or reject it."""
+    try:
+        stored = TICKETS.save_draft(result["ticket"], str(result.get("mode", "")),
+                                    str(result.get("decision_source", "")))
+    except Exception as exc:
+        st.error(f"Ticket store unavailable: {exc}")
+        return
+    tid = stored["ticket_id"]
+    st.markdown(f"**Ticket store:** `{esc(tid)}` · {TICKET_BADGE.get(stored['status'], stored['status'])}")
+    if stored["status"] != "draft":
+        st.caption(f"Decided by {stored['decided_by']} at {stored['decided_at']}"
+                   + (f" · note: {stored['decision_note']}" if stored.get("decision_note") else "")
+                   + ". Re-running the agent cannot change a decided ticket.")
+        return
+    with st.form(f"decide_{tid}", border=True):
+        c1, c2 = st.columns([1, 2])
+        approver = c1.text_input("Operator name", key=f"approver_{tid}")
+        note = c2.text_input("Note (optional)", key=f"note_{tid}")
+        b1, b2 = st.columns(2)
+        approve = b1.form_submit_button("Approve as work order", type="primary", width="stretch")
+        reject = b2.form_submit_button("Reject", width="stretch")
+    if approve or reject:
+        try:
+            TICKETS.decide(tid, "approve" if approve else "reject", approver, note)
+            st.rerun()
+        except ValueError as exc:
+            st.error(str(exc))
+
+
+def render_work_orders() -> None:
+    st.markdown('<div class="kicker">Work orders</div>', unsafe_allow_html=True)
+    st.markdown("## Maintenance tickets")
+    st.markdown('<div class="page-subtitle">Drafts come from the action agent; only a named operator can '
+                'approve or reject them, and every change is logged.</div>', unsafe_allow_html=True)
+    tickets = TICKETS.list_tickets()
+    counts = {s: sum(t["status"] == s for t in tickets) for s in TICKETS.STATUSES}
+    cols = st.columns(4, gap="medium")
+    for col, s in zip(cols, TICKETS.STATUSES):
+        with col:
+            metric_card(s.title(), f"{counts[s]:,}", "tickets")
+    if not tickets:
+        st.info("No tickets yet. Run the action agent on a drive in the Agent workspace to draft one.")
+        return
+    status = st.radio("Show", ["all", *TICKETS.STATUSES], horizontal=True, key="wo_filter")
+    shown = [t for t in tickets if status == "all" or t["status"] == status]
+    view = pd.DataFrame(shown)[["ticket_id", "status", "priority", "drive_model", "recommended_action",
+                                "technician_slot", "decided_by", "decided_at", "updated_at"]]
+    st.dataframe(view, hide_index=True, width="stretch")
+
+    approved = [t["ticket_id"] for t in tickets if t["status"] == "approved"]
+    if approved:
+        with st.form("close_wo", border=True):
+            st.markdown('<div class="panel-title">Close a completed work order</div>', unsafe_allow_html=True)
+            c1, c2 = st.columns([2, 1])
+            tid = c1.selectbox("Approved work order", approved)
+            who = c2.text_input("Technician name")
+            if st.form_submit_button("Mark done"):
+                try:
+                    TICKETS.decide(tid, "close", who)
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+    with st.expander("Audit log"):
+        st.dataframe(pd.DataFrame(TICKETS.events()).iloc[::-1], hide_index=True, width="stretch")
 
 
 # ---------------------------------------------------------------------------
@@ -1351,7 +1461,7 @@ def main() -> None:
         )
         page = st.radio(
             "Workspace",
-            ["Fleet overview", "Drive explorer", "Agent workspace"],
+            ["Fleet overview", "Drive explorer", "Agent workspace", "Work orders"],
             key="workspace",
             label_visibility="collapsed",
         )
@@ -1385,6 +1495,8 @@ def main() -> None:
         )
     elif page == "Drive explorer":
         render_explorer(args.results_dir, at_risk, source_version)
+    elif page == "Work orders":
+        render_work_orders()
     else:
         render_agent_workspace(args.results_dir, at_risk, source_version)
 
