@@ -38,6 +38,38 @@ import streamlit as st
 TIER_COLORS = {"HIGH": "#ef6b73", "MEDIUM": "#f3b562", "LOW": "#43c59e"}
 TIER_ICONS = {"HIGH": "HIGH", "MEDIUM": "MED", "LOW": "LOW"}
 
+SMART_NAMES = {
+    1: "Read error rate", 3: "Spin-up time", 4: "Start/stop count", 5: "Reallocated sectors",
+    7: "Seek error rate", 9: "Power-on hours", 10: "Spin retry count", 12: "Power cycles",
+    183: "Runtime bad blocks", 184: "End-to-end errors", 187: "Uncorrectable errors",
+    188: "Command timeouts", 189: "High fly writes", 190: "Airflow temperature",
+    192: "Emergency retracts", 193: "Load/unload cycles", 194: "Temperature",
+    195: "Hardware ECC recovered", 197: "Pending sectors", 198: "Offline uncorrectable",
+    199: "Interface CRC errors", 240: "Head flying hours", 241: "Total LBAs written",
+    242: "Total LBAs read",
+}
+_SUFFIXES = {"_roll7_mean": "7-day average", "_roll14_mean": "14-day average", "_roll30_mean": "30-day average",
+             "_roll7_std": "7-day variation", "_roll14_std": "14-day variation",
+             "_roll30_std": "30-day variation", "_delta": "change since yesterday"}
+_DERIVED = {"power_on_years": "Drive age (power-on years)", "days_since_install": "Days in service",
+            "error_total": "Total error count", "temp_stress": "Heat stress"}
+
+
+def friendly_feature(name: Any) -> str:
+    """smart_5_raw_roll30_mean -> 'Reallocated sectors (SMART 5), 30-day average'."""
+    feat = str(name or "")
+    if feat in _DERIVED:
+        return _DERIVED[feat]
+    detail = next((label for suf, label in _SUFFIXES.items() if feat.endswith(suf)), "")
+    base = feat[: -len(next(suf for suf in _SUFFIXES if feat.endswith(suf)))] if detail else feat
+    parts = base.split("_")
+    if len(parts) >= 3 and parts[0] == "smart" and parts[1].isdigit():
+        sid = int(parts[1])
+        label = f"{SMART_NAMES.get(sid, 'SMART attribute')} (SMART {sid}"
+        label += ", health value)" if parts[2] == "normalized" else ")"
+        return f"{label}, {detail}" if detail else label
+    return feat or "Not available"
+
 
 def _load_agent_module():
     path = Path(__file__).with_name("14_agentic_mitigation.py")
@@ -103,33 +135,19 @@ CUSTOM_CSS = """
         text-transform: uppercase;
         margin: .1rem 0 .45rem 0;
     }
-    .page-subtitle { color: var(--muted); margin-top: -.55rem; margin-bottom: 1.15rem; }
-    .hero {
-        padding: 1.15rem 1.3rem;
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        background: linear-gradient(120deg, rgba(22, 34, 56, .95), rgba(17, 26, 42, .82));
-        margin-bottom: 1rem;
+    .block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1280px; }
+    .page-title { font-size: 1.9rem; font-weight: 760; margin: 0 0 .35rem 0; padding: 0; }
+    .page-subtitle { color: var(--muted); margin-bottom: 1.4rem; max-width: 900px; line-height: 1.45; }
+    .section-title {
+        font-size: 1.12rem; font-weight: 720; color: var(--ink);
+        margin: 1.7rem 0 .2rem 0; padding-top: 1.1rem; border-top: 1px solid var(--line);
     }
-    .hero-title { font-size: 1.65rem; font-weight: 760; margin: 0 0 .35rem 0; }
-    .hero-copy { color: var(--muted); max-width: 850px; line-height: 1.45; }
-    .flow {
-        display: flex;
-        align-items: center;
-        gap: .55rem;
-        flex-wrap: wrap;
-        margin-top: .9rem;
-    }
-    .flow-step {
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        padding: .35rem .7rem;
-        color: var(--ink);
-        font-size: .78rem;
-        background: rgba(255,255,255,.035);
-    }
-    .flow-step.active { border-color: rgba(110,168,254,.7); color: #cfe0ff; }
-    .flow-arrow { color: var(--muted); }
+    .section-sub { color: var(--muted); font-size: .86rem; margin-bottom: .8rem; max-width: 900px; }
+    .side-stat { display: flex; justify-content: space-between; font-size: .84rem; margin: .25rem 0; }
+    .side-stat span { color: var(--muted); }
+    .side-stat b { color: var(--ink); font-weight: 700; }
+    .side-flow { color: var(--muted); font-size: .8rem; line-height: 1.6; }
+    div[data-testid="stSegmentedControl"] { margin-bottom: .4rem; }
     .panel {
         border: 1px solid var(--line);
         border-radius: 14px;
@@ -159,6 +177,8 @@ CUSTOM_CSS = """
         letter-spacing: -.035em;
         margin-top: .28rem;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
     .metric-note { color: var(--muted); font-size: .74rem; margin-top: .15rem; }
     .metric-high .metric-value { color: var(--red); }
@@ -420,7 +440,7 @@ def at_risk_drive_list(results_dir: str, source_version: str = "") -> list[str]:
                 SELECT serial_number
                 FROM drive_status
                 WHERE risk_tier IN ('HIGH', 'MEDIUM')
-                ORDER BY serial_number
+                ORDER BY hybrid_score DESC, serial_number
                 """
             ).fetchdf()
         else:
@@ -533,52 +553,52 @@ def get_daily_alert_queue(results_dir: str, k: int, source_version: str = "") ->
 
 
 def render_alert_queue(results_dir: str, policy: dict[str, Any], source_version: str) -> None:
-    st.markdown("### Today's alert queue")
+    section("Today's alert queue",
+            "The drives with the highest risk each day go to the maintenance team. "
+            "Move the slider to change how many drives the team can check per day.")
     curve = pd.DataFrame(policy["budget_curve_2026"]).sort_values("k")
     budgets = sorted(set(curve["k"].astype(int)))
     k = st.select_slider(
-        "Daily alert budget (drives to review)",
+        "Drives checked per day",
         options=budgets,
         value=int(policy["k"]),
-        help="Alerts go to the k highest-scoring drives of the day. The adopted budget "
-        f"({int(policy['k']):,}) matched the old threshold's validation catch rate; a smaller "
-        "budget gives a shorter, more precise list.",
+        help=f"The default ({int(policy['k']):,} a day) catches as many failing drives as the "
+        "original alert threshold. A smaller list is more precise but catches fewer.",
     )
     point = curve.loc[curve["k"] == k].iloc[0]
     cols = st.columns(3, gap="medium")
     with cols[0]:
-        metric_card("Alerts today", f"{k:,}", "fixed daily workload")
+        metric_card("Drives to check today", f"{k:,}", "fixed daily workload")
     with cols[1]:
-        metric_card("Alerts that are real failures", f"{point['row_precision']:.1%}",
-                    f"about 1 in {1 / point['row_precision']:.0f} · measured Jan–Jun 2026")
+        metric_card("Failing drives caught", f"{point['catch_rate']:.1%}",
+                    "measured on Jan–Jun 2026", "metric-low")
     with cols[2]:
-        metric_card("Failing drives caught", f"{point['catch_rate']:.1%}", "measured Jan–Jun 2026")
+        metric_card("Alerts that are real failures", f"{point['row_precision']:.1%}",
+                    f"about 1 in {1 / point['row_precision']:.0f} · measured on Jan–Jun 2026")
     queue = get_daily_alert_queue(results_dir, k, source_version=source_version)
     if queue.empty:
-        st.info("The daily queue needs the indexed drive_status table.")
+        st.info("The daily queue is not available.")
         return
-    st.caption(
-        f"Policy: daily top-k (adopted by the pre-registered study in results_alerts2026). "
-        f"Showing the {len(queue):,} highest scores on {pd.to_datetime(queue['date'].iloc[0]):%Y-%m-%d}. "
-        "Tiers still describe each drive's risk level; fleet urgency orders work within a tier."
-    )
     display = queue.drop(columns=["date"]).rename(
         columns={"rank": "Rank", "serial_number": "Drive", "risk_score": "Risk score",
-                 "risk_tier": "Tier", "fleet_urgency_pct": "Fleet urgency (%)"}
+                 "risk_tier": "Tier", "fleet_urgency_pct": "Urgency"}
     )
     st.dataframe(
         display,
         hide_index=True,
         width="stretch",
-        height=420,
+        height=400,
         column_config={
-            "Risk score": st.column_config.NumberColumn(format="%.6f"),
-            "Fleet urgency (%)": st.column_config.NumberColumn(
-                format="%.0f",
-                help="Share of the fleet expected to outlive this drive; not a day count.",
+            "Rank": st.column_config.NumberColumn(width="small"),
+            "Risk score": st.column_config.ProgressColumn(format="%.3f", min_value=0.0, max_value=1.0),
+            "Urgency": st.column_config.NumberColumn(
+                format="%.0f%%",
+                help="Expected to fail sooner than this share of the fleet (days-to-failure model).",
             ),
         },
     )
+    st.caption(f"Ranked by risk score on {pd.to_datetime(queue['date'].iloc[0]):%d %b %Y}. "
+               "Open a drive in Drive explorer to see why it was flagged.")
 
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -713,34 +733,12 @@ def panel(title: str, body_html: str) -> None:
     )
 
 
-def score_bar(score: float, tier: str, strategy: str = "hybrid") -> None:
+def score_bar(score: float, tier: str) -> None:
     value = max(0.0, min(1.0, float(score)))
     color = TIER_COLORS.get(tier, "#6ea8fe")
-    # Name the model that actually produced the score. Stage 8 may have
-    # selected lgbm_only, in which case calling it a "hybrid score" is wrong.
-    label = "LightGBM risk score" if strategy == "lgbm_only" else "ML hybrid score"
     st.markdown(
-        f"""
-        <div class="score-track"><div class="score-fill" style="width:{value * 100:.1f}%;background:{color}"></div></div>
-        <div class="muted small">{esc(label)} · {value:.4f} (0–1 model scale)</div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def render_hero() -> None:
-    st.markdown(
-        """
-        <div class="hero">
-          <div class="hero-title">Predictive maintenance control room</div>
-          <div class="hero-copy">ML models estimate failure risk. The action agent decides which operational checks and response are appropriate. A human approves every maintenance action.</div>
-          <div class="flow">
-            <span class="flow-step active">ML prediction</span><span class="flow-arrow">→</span>
-            <span class="flow-step">Agent tools</span><span class="flow-arrow">→</span>
-            <span class="flow-step">Operator approval</span>
-          </div>
-        </div>
-        """,
+        f'<div class="score-track"><div class="score-fill" style="width:{value * 100:.1f}%;background:{color}">'
+        "</div></div>",
         unsafe_allow_html=True,
     )
 
@@ -748,11 +746,10 @@ def render_hero() -> None:
 def render_drive_picker(prefix: str, options: list[str]) -> str | None:
     if not options:
         return None
-    st.markdown('<div class="kicker">Drive selection</div>', unsafe_allow_html=True)
     search = st.text_input(
         "Search serial number",
         value="",
-        placeholder="Type part of a serial number",
+        placeholder="Search by serial number",
         key=f"{prefix}_search",
         label_visibility="collapsed",
     )
@@ -791,9 +788,9 @@ def render_drive_picker(prefix: str, options: list[str]) -> str | None:
     )
     st.session_state["selected_drive"] = selected
     truncated = len(matches) > len(filtered)
-    suffix = f" · showing the first {len(filtered):,}" if truncated else ""
+    suffix = f" · showing the {len(filtered):,} riskiest" if truncated else ""
     st.caption(
-        f"{len(matches):,} matching at-risk drive{'s' if len(matches) != 1 else ''}{suffix}"
+        f"{len(matches):,} at-risk drive{'s' if len(matches) != 1 else ''}, riskiest first{suffix}"
     )
     return selected
 
@@ -803,50 +800,29 @@ def render_prediction(context: dict[str, Any], compact: bool = False) -> None:
     tier = str(prediction.get("risk_tier") or context.get("risk_tier") or "UNKNOWN").upper()
     score = float(prediction.get("risk_score", context.get("hybrid_score", 0.0)))
     urgency = prediction.get("fleet_urgency_pct")
-    as_of = prediction.get("as_of", context.get("date"))
-    observation_age = prediction.get("observation_age_days")
-    top_driver = prediction.get("top_driver_feature") or "Not available"
-    direction = prediction.get("top_driver_direction") or "Not available"
-    tier_source = prediction.get("tier_from_model") or "hybrid"
+    as_of = str(prediction.get("as_of", context.get("date")) or "unknown")[:10]
+    top_driver = prediction.get("top_driver_feature")
+    tone = {"HIGH": "metric-high", "MEDIUM": "metric-medium", "LOW": "metric-low"}.get(tier, "")
 
-    st.markdown('<div class="kicker">ML prediction · read only</div>', unsafe_allow_html=True)
-    st.markdown(tier_badge_html(tier), unsafe_allow_html=True)
-    c1, c2, c3 = st.columns(3)
-    c1.metric("LightGBM risk score" if tier_source == "lgbm_only" else "Hybrid score",
-              f"{score:.4f}")
-    c2.metric("Calibrated tier", tier.title())
-    c3.metric(
-        "Fleet urgency",
-        "—" if urgency is None else f"sooner than {float(urgency):.0f}%",
-        help=(
-            "Share of the fleet the survival model expects to outlive this drive "
-            "(test C-index 0.847). A ranking for ordering work, not a day count."
-        ),
-    )
-    score_bar(score, tier, tier_source)
-    cutoffs = prediction.get("tier_cutoffs") or {}
-    cutoff_text = ""
-    if cutoffs.get("high") is not None and cutoffs.get("medium") is not None:
-        cutoff_text = (
-            f" · HIGH ≥ {float(cutoffs['high']):.3f} · MEDIUM ≥ {float(cutoffs['medium']):.3f}"
-        )
-    age_text = (
-        f" ({int(observation_age)} days before dataset end)"
-        if observation_age is not None and int(observation_age) > 0
-        else ""
-    )
-    st.caption(
-        f"{esc(context.get('drive_model', 'UNKNOWN'))} · last observed {esc(as_of or 'unknown')}{esc(age_text)} · "
-        f"tier from {esc(tier_source)} · top LightGBM driver: {esc(top_driver)} ({esc(direction)}){esc(cutoff_text)}"
-    )
-    if observation_age is not None and int(observation_age) > 30:
-        st.caption("This is a last-known retrospective assessment, not live telemetry.")
+    cols = st.columns(4, gap="medium")
+    with cols[0]:
+        metric_card("Risk tier", tier.title(), f"risk score {score:.3f}", tone)
+    with cols[1]:
+        metric_card("Urgency", "—" if urgency is None else f"{float(urgency):.0f}%",
+                    "expected to fail sooner than this share of the fleet")
+    with cols[2]:
+        metric_card("Main warning sign", friendly_feature(top_driver) if top_driver else "—",
+                    str(prediction.get("top_driver_direction") or ""))
+    with cols[3]:
+        metric_card("Drive", str(context.get("drive_model", "UNKNOWN")), f"last reading {as_of}")
+    score_bar(score, tier)
 
     if not compact:
         panel(
-            "Model explanation",
+            "Why the model flagged it",
             f'<div class="panel-copy">{esc(context.get("root_cause", "No explanation available."))}</div>'
-            f'<div class="panel-copy" style="margin-top:.6rem"><strong>Model mapping:</strong> {esc(context.get("recommended_action", "Continue standard monitoring."))}</div>',
+            f'<div class="panel-copy" style="margin-top:.6rem"><strong>Suggested check:</strong> '
+            f'{esc(context.get("recommended_action", "Continue standard monitoring."))}</div>',
         )
 
 
@@ -854,36 +830,50 @@ def model_description(results_dir: str) -> str:
     """Name the scoring model; a deployment dir records it in deployment.json."""
     path = Path(results_dir) / "deployment.json"
     if not path.exists():
-        return "LightGBM (5-seed ensemble)"
+        return "LightGBM, 5-model ensemble"
     info = json.loads(path.read_text())
-    return f"{info['model']}, trained to {info['train_window'][1]}, scoring {' to '.join(info['scored_window'])}"
+    return f"LightGBM, 5-model ensemble, trained on data up to {info['train_window'][1]}"
+
+
+def page_header(kicker: str, title: str, subtitle: str = "") -> None:
+    st.markdown(
+        f'<div class="kicker">{esc(kicker)}</div><h2 class="page-title">{esc(title)}</h2>'
+        + (f'<div class="page-subtitle">{esc(subtitle)}</div>' if subtitle else ""),
+        unsafe_allow_html=True,
+    )
+
+
+def section(title: str, subtitle: str = "") -> None:
+    st.markdown(
+        f'<div class="section-title">{esc(title)}</div>'
+        + (f'<div class="section-sub">{esc(subtitle)}</div>' if subtitle else ""),
+        unsafe_allow_html=True,
+    )
 
 
 def render_overview(
     results_dir: str,
     overview: dict[str, int],
-    tier_accuracy: pd.DataFrame,
-    metrics: pd.DataFrame,
-    lgbm_metrics: pd.DataFrame,
     status: dict[str, Any],
     source_version: str = "",
 ) -> None:
-    st.markdown('<div class="kicker">Fleet overview</div>', unsafe_allow_html=True)
-    st.markdown("## Latest-known fleet position")
-    st.markdown(
-        '<div class="page-subtitle">The queue is based on each physical drive\'s most recent ML assessment in the held-out results.</div>',
-        unsafe_allow_html=True,
-    )
+    last = str(status.get("last_date") or "")[:10]
+    page_header("Fleet overview", "Fleet risk today",
+                f"Each drive's latest assessment{' on ' + last if last else ''}.")
 
-    cols = st.columns(4)
+    total = max(overview["total"], 1)
+    cols = st.columns(4, gap="medium")
     with cols[0]:
-        metric_card("Monitored drives", f"{overview['total']:,}", "latest row per drive")
+        metric_card("Drives monitored", f"{overview['total']:,}", "latest assessment per drive")
     with cols[1]:
-        metric_card("HIGH", f"{overview['HIGH']:,}", "priority queue", "metric-high")
+        metric_card("HIGH risk", f"{overview['HIGH']:,}",
+                    f"{overview['HIGH'] / total:.1%} of fleet · replace soon", "metric-high")
     with cols[2]:
-        metric_card("MEDIUM", f"{overview['MEDIUM']:,}", "watch closely", "metric-medium")
+        metric_card("MEDIUM risk", f"{overview['MEDIUM']:,}",
+                    f"{overview['MEDIUM'] / total:.1%} of fleet · watch closely", "metric-medium")
     with cols[3]:
-        metric_card("LOW", f"{overview['LOW']:,}", "standard monitoring", "metric-low")
+        metric_card("LOW risk", f"{overview['LOW']:,}",
+                    f"{overview['LOW'] / total:.1%} of fleet · routine", "metric-low")
 
     policy = alert_policy(results_dir)
     if policy and policy.get("rule") == "daily_top_k":
@@ -891,7 +881,22 @@ def render_overview(
     else:
         render_tier_queue(results_dir, source_version)
 
-    render_model_health_section(results_dir, tier_accuracy, metrics, lgbm_metrics, status, source_version)
+
+def render_model_health_page(results_dir: str, tier_accuracy: pd.DataFrame, metrics: pd.DataFrame) -> None:
+    page_header("Model health", "Is the model still working?",
+                "Accuracy on held-out data, drift checks, automatic retraining and the nightly run.")
+    view = st.segmented_control(
+        "Section", ["Performance", "Drift monitor", "Retraining", "Nightly run"],
+        default="Performance", key="health_view", label_visibility="collapsed",
+    ) or "Performance"
+    if view == "Performance":
+        render_model_health_section(results_dir, tier_accuracy, metrics)
+    elif view == "Drift monitor":
+        render_drift_panel(results_dir)
+    elif view == "Retraining":
+        render_retrain_panel()
+    else:
+        render_daily_run_panel()
 
 
 def render_drift_panel(results_dir: str) -> None:
@@ -908,7 +913,7 @@ def render_drift_panel(results_dir: str) -> None:
     labelled = monthly.dropna(subset=["auprc_ratio"])
     lim = deployed["limits"]
 
-    st.markdown("### Drift monitor")
+    section("Drift monitor", "Checks every month whether the fleet still looks like the data the model was built on.")
     style = {"RETRAIN": "metric-high", "WARN": "metric-medium", "OK": "metric-low"}[latest["status"]]
     cols = st.columns(4, gap="medium")
     with cols[0]:
@@ -936,8 +941,8 @@ def render_drift_panel(results_dir: str) -> None:
              pd.notna(latest["auprc_ratio"]) and latest["auprc_ratio"] <= lv["auprc_ratio"]),
         ) if hit]
         ranking_ok = pd.notna(latest["auprc_ratio"]) and latest["auprc_ratio"] > lim["WARN"]["auprc_ratio"]
-        note = (" Ranking quality has not degraded yet, so this is an early warning; the daily "
-                "top-k queue keeps the workload fixed meanwhile." if ranking_ok else "")
+        note = (" Accuracy has not dropped yet, so this is an early warning; the daily queue size "
+                "stays fixed meanwhile." if ranking_ok else "")
         (st.error if level == "RETRAIN" else st.warning)(
             f"{level}: triggered by {', '.join(reasons)}.{note}"
         )
@@ -945,13 +950,13 @@ def render_drift_panel(results_dir: str) -> None:
         columns={"alert_ratio": "Alert volume", "auprc_ratio": "AUPRC"})
     # columns sort alphabetically (AUPRC, Alert volume); same blue/orange pair as the paper's Fig. 2
     st.line_chart(chart, height=220, y_label="× validation", color=["#2a78d6", "#eb6834"])
-    st.caption(
-        "Alert volume and score shift need no labels; AUPRC uses rows with 14 days of "
-        "follow-up. On RETRAIN, retrain on the most recent labelled data with the same "
-        "pipeline (automatic: 43_auto_retrain.py, see below)."
-    )
+    st.caption("Alert volume and score shift are known immediately; AUPRC needs 14 days for failures "
+               "to be confirmed. A RETRAIN status starts automatic retraining (see Retraining).")
     with st.expander("Monthly values"):
-        st.dataframe(monthly, hide_index=True, width="stretch")
+        st.dataframe(
+            monthly.rename(columns={"month": "Month", "alert_ratio": "Alert volume ×", "psi": "Score shift (PSI)",
+                                    "auprc_ratio": "AUPRC ×", "status": "Status"}),
+            hide_index=True, width="stretch")
 
 
 AUTORETRAIN_DIR = Path("results_autoretrain")
@@ -967,7 +972,8 @@ def render_retrain_panel() -> None:
     replay_path = AUTORETRAIN_DIR / "replay.json"
     replay = json.loads(replay_path.read_text()) if replay_path.exists() else None
 
-    st.markdown("### Automatic retraining")
+    section("Automatic retraining", "When drift is detected, the model retrains itself on newer data, "
+            "is tested, and waits for a person to approve it.")
     status = req["status"]
     style = {"PROMOTE_PENDING_APPROVAL": "metric-medium", "APPROVED_DEPLOYED": "metric-low",
              "REJECTED_KEEP_CHAMPION": "metric-high"}.get(status, "")
@@ -1019,9 +1025,8 @@ def render_retrain_panel() -> None:
             st.rerun()
     else:
         st.error("The retrained model failed the quality gate; the current model stays.")
-    st.caption("Pipeline: drift monitor RETRAIN → retrain on newly labelled data with the same recipe → "
-               "quality gate on the last labelled days → recalibrated threshold → human approval "
-               "(43_auto_retrain.py).")
+    st.caption("Steps: drift monitor says RETRAIN → retrain on the newest labelled data → quality check on "
+               "the last labelled days → new alert threshold → a person approves.")
 
 
 DAILY_DIR = Path("results_daily")
@@ -1037,11 +1042,12 @@ def render_daily_run_panel() -> None:
     if not summ_path.exists() or not queue_path.exists():
         return
     s = json.loads(summ_path.read_text())
-    st.markdown("### Daily run")
+    section("Nightly run", "One day of raw SMART data scored end to end, as it would run every night.")
     cols = st.columns(4, gap="medium")
     ratio = s["alert_ratio_vs_plan"]
     with cols[0]:
-        metric_card("Scored day", s["date"], f"{s['drives_scored']:,} drives · model: {s['model']}")
+        model_name = "current model" if s["model"] == "shipped" else s["model"]
+        metric_card("Scored day", s["date"], f"{s['drives_scored']:,} drives · {model_name}")
     with cols[1]:
         metric_card("HIGH / MEDIUM", f"{s['tiers']['HIGH']:,} / {s['tiers']['MEDIUM']:,}",
                     f"{s['tiers']['LOW']:,} LOW", "metric-high" if s["tiers"]["HIGH"] else "")
@@ -1050,22 +1056,24 @@ def render_daily_run_panel() -> None:
                     f"threshold {s['alert_threshold']:.3f} · {ratio:.2f}× plan",
                     "metric-medium" if ratio >= 1.10 else "metric-low")
     with cols[3]:
-        metric_card("Run time", f"{s['total_seconds']:.0f} s", f"features {s['feature_seconds']:.0f} s")
+        metric_card("Run time", f"{s['total_seconds'] / 60:.1f} min", "whole fleet, one laptop")
     q = pd.read_csv(queue_path)
-    st.dataframe(q.head(50).assign(score=q["score"].head(50).round(3),
-                                   urgency_pct=q["urgency_pct"].head(50).round(0)),
-                 hide_index=True, width="stretch")
-    st.caption(f"Top 50 of the {len(q):,}-drive daily queue. "
-               f"Produced by `python score_day.py --date {s['date']}`.")
+    top = q.head(50).assign(top_driver=q["top_driver"].head(50).map(friendly_feature))
+    top = top[["rank", "serial_number", "model", "score", "tier", "urgency_pct", "top_driver", "action"]].rename(
+        columns={"rank": "Rank", "serial_number": "Drive", "model": "Drive model", "score": "Risk score",
+                 "tier": "Tier", "urgency_pct": "Urgency", "top_driver": "Main warning sign",
+                 "action": "Suggested check"})
+    st.dataframe(top, hide_index=True, width="stretch", height=400, column_config={
+        "Rank": st.column_config.NumberColumn(width="small"),
+        "Risk score": st.column_config.ProgressColumn(format="%.3f", min_value=0.0, max_value=1.0),
+        "Urgency": st.column_config.NumberColumn(format="%.0f%%"),
+    })
+    st.caption(f"Top 50 of the {len(q):,} drives in that day's queue, with the main warning sign and the "
+               "suggested check for each.")
 
 
 def render_tier_queue(results_dir: str, source_version: str) -> None:
-    st.markdown("### Operational queue")
-    st.caption(
-        "Highest latest-known risk scores (6 decimals). Fleet urgency orders work "
-        "within a tier and never changes it. Select a drive in Drive Explorer "
-        "for the full prediction."
-    )
+    section("At-risk drives", "Highest risk scores first. Open a drive in Drive explorer for details.")
     queue = get_flagged_drives_preview(results_dir, limit=50, source_version=source_version)
     if queue.empty:
         st.success("No HIGH or MEDIUM drives in the current queue.")
@@ -1089,7 +1097,7 @@ def render_tier_queue(results_dir: str, source_version: str) -> None:
             width="stretch",
             height=420,
             column_config={
-                "Risk score": st.column_config.NumberColumn(format="%.6f"),
+                "Risk score": st.column_config.NumberColumn(format="%.3f"),
                 "Fleet urgency (%)": st.column_config.NumberColumn(
                     format="%.0f",
                     help="Share of the fleet expected to outlive this drive; not a day count.",
@@ -1105,105 +1113,60 @@ def render_tier_queue(results_dir: str, source_version: str) -> None:
             )
 
 
-def render_model_health_section(
-    results_dir: str,
-    tier_accuracy: pd.DataFrame,
-    metrics: pd.DataFrame,
-    lgbm_metrics: pd.DataFrame,
-    status: dict[str, Any],
-    source_version: str = "",
-) -> None:
-    st.markdown("### Model health")
-    health_cols = st.columns(3, gap="medium")
-    if not metrics.empty and str(metrics.iloc[0].get("chosen_strategy")) == "lgbm_only":
-        # Nothing fused is shipped, so no card is labelled "hybrid".
-        row = metrics.iloc[0]
-        with health_cols[0]:
-            metric_card("LightGBM AUPRC", f"{float(row['test_auprc']):.3f}", "held-out test")
-        with health_cols[1]:
-            metric_card("LightGBM ROC-AUC", f"{float(row['test_roc_auc']):.3f}", "held-out test")
-        with health_cols[2]:
-            if not tier_accuracy.empty and "cumulative_share_captured" in tier_accuracy:
-                high = tier_accuracy.loc[tier_accuracy["tier"] == "HIGH"]
-                recall = (
-                    float(high.iloc[0]["cumulative_share_captured"])
-                    if not high.empty
-                    else float("nan")
-                )
-                metric_card("HIGH-tier capture", f"{recall:.1%}", "held-out test")
-        st.caption(f"Predictor: {model_description(results_dir)}.")
-        if not tier_accuracy.empty and "cumulative_share_captured" in tier_accuracy:
-            st.caption("Cutoffs were calibrated on validation; the capture shown here is held-out test.")
-    elif not metrics.empty:
-        row = metrics.iloc[0]
-        strategy = str(row.get("chosen_strategy", "hybrid"))
-        hybrid_auprc = float(row.get("test_auprc", float("nan")))
-        with health_cols[0]:
-            metric_card("Hybrid AUPRC", f"{hybrid_auprc:.3f}", "held-out test")
-        if not lgbm_metrics.empty:
-            lgbm_auprc = float(lgbm_metrics.iloc[0].get("auprc", float("nan")))
-            with health_cols[1]:
-                metric_card("LightGBM AUPRC", f"{lgbm_auprc:.3f}", "held-out test")
-            with health_cols[2]:
-                if not tier_accuracy.empty and "cumulative_share_captured" in tier_accuracy:
-                    high = tier_accuracy.loc[tier_accuracy["tier"] == "HIGH"]
-                    recall = (
-                        float(high.iloc[0]["cumulative_share_captured"])
-                        if not high.empty
-                        else float("nan")
-                    )
-                    metric_card("HIGH-tier capture", f"{recall:.1%}", "held-out test")
-                else:
-                    metric_card("Fusion", strategy.title(), "selected strategy")
-        else:
-            with health_cols[1]:
-                metric_card(
-                    "Hybrid ROC-AUC",
-                    f"{float(row.get('test_roc_auc', float('nan'))):.3f}",
-                    "held-out test",
-                )
-        if not lgbm_metrics.empty:
-            delta = hybrid_auprc - lgbm_auprc
-            st.caption(
-                f"Hybrid − LightGBM AUPRC: {delta:+.3f} · fusion strategy: {strategy.title()}"
-            )
-        else:
-            st.caption(f"Selected fusion strategy: {strategy.title()}")
-        if not tier_accuracy.empty and "cumulative_share_captured" in tier_accuracy:
-            st.caption("Cutoffs were calibrated on validation; the capture shown here is held-out test.")
-    else:
+def _json(path: str | Path) -> dict[str, Any] | None:
+    p = Path(path)
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def render_model_health_section(results_dir: str, tier_accuracy: pd.DataFrame, metrics: pd.DataFrame) -> None:
+    if metrics.empty:
         st.info("Model metrics are not available yet.")
+        return
+    row = metrics.iloc[0]
+    auprc = float(row["test_auprc"])
+    prevalence = None
+    if not tier_accuracy.empty and {"total_drives", "true_failures_in_tier_alone"} <= set(tier_accuracy):
+        prevalence = tier_accuracy["true_failures_in_tier_alone"].sum() / tier_accuracy["total_drives"].sum()
+    tiers = _json("results_tiers2026/results.json")
+    q3 = _json("results_q3_2026/results.json")
+    holdout = Path("results_drive_holdout/summary_mean_sd.csv")
 
-    render_drift_panel(results_dir)
-    render_retrain_panel()
-    render_daily_run_panel()
+    section("Held-out test", "January to June 2026 — data the model never saw during training or tuning.")
+    cols = st.columns(3, gap="medium")
+    with cols[0]:
+        metric_card("AUPRC", f"{auprc:.3f}",
+                    f"{auprc / prevalence:.0f}× better than random" if prevalence else "held-out test")
+    with cols[1]:
+        if tiers:
+            metric_card("Failing drives flagged", f"{tiers['test']['R80']['failing_drive_capture']:.1%}",
+                        "placed in HIGH or MEDIUM before failing", "metric-low")
+    with cols[2]:
+        metric_card("ROC-AUC", f"{float(row['test_roc_auc']):.3f}", "ranking quality, drive-days")
 
-    source_text = (
-        "Indexed drive-status table"
-        if status.get("indexed")
-        else "CSV fallback (build the serving DB for speed)"
-    )
-    last_text = status.get("last_date") or "unknown"
-    panel(
-        "Serving data",
-        f'<div class="panel-copy">{esc(source_text)}<br>Latest assessment: {esc(last_text)}</div>',
-    )
-
-    st.caption(
-        "Definitions: HIGH and MEDIUM counts are latest-known physical-drive statuses, not drive-day rows. "
-        "Model metrics are held-out evaluation metrics and do not change the current queue."
-    )
+    if q3 or holdout.exists():
+        section("Robustness checks", "The same model, tested where it could have broken.")
+        cols = st.columns(3, gap="medium")
+        if q3:
+            with cols[0]:
+                metric_card("New data · Jul–Sep 2026", f"{q3['auprc_p_A']:.3f}",
+                            f"{q3['lift_p_A']:.0f}× better than random")
+            with cols[1]:
+                metric_card("Failing drives flagged · Q3", f"{q3['high_med_capture']:.1%}",
+                            "HIGH or MEDIUM before failing", "metric-low")
+        if holdout.exists():
+            h = pd.read_csv(holdout, header=[0, 1], index_col=0)
+            with cols[2]:
+                metric_card("Drives never seen in training", f"{h.loc['unseen', ('auprc', 'mean')]:.3f}",
+                            f"vs {h.loc['seen', ('auprc', 'mean')]:.3f} for seen drives (5-fold)")
+    st.caption(f"Model: {model_description(results_dir)}. AUPRC is the main measure because failures are rare "
+               "(about 1 drive-day in 2,000).")
 
 
 def render_explorer(
     results_dir: str, options: list[str], source_version: str = ""
 ) -> None:
-    st.markdown('<div class="kicker">Drive explorer</div>', unsafe_allow_html=True)
-    st.markdown("## Inspect one prediction")
-    st.markdown(
-        '<div class="page-subtitle">Search is local to the current at-risk queue; selecting a drive reuses the cached serving lookup.</div>',
-        unsafe_allow_html=True,
-    )
+    page_header("Drive explorer", "Why is this drive at risk?",
+                "Pick an at-risk drive to see its risk, its main warning sign and the suggested check.")
     selected = render_drive_picker("explorer", options)
     if not selected:
         return
@@ -1217,10 +1180,7 @@ def render_explorer(
         return
 
     render_prediction(context)
-    st.caption(
-        "The explanation is LightGBM SHAP guidance; the action agent evaluates it "
-        "together with operational constraints."
-    )
+    st.caption("The warning sign comes from SHAP: the feature that pushed this drive's risk up the most.")
 
 
 def render_trace(trace: list[dict[str, Any]]) -> None:
@@ -1236,12 +1196,9 @@ def render_trace(trace: list[dict[str, Any]]) -> None:
 def render_agent_workspace(
     results_dir: str, options: list[str], source_version: str = ""
 ) -> None:
-    st.markdown('<div class="kicker">Agent workspace</div>', unsafe_allow_html=True)
-    st.markdown("## Turn a prediction into a next step")
-    st.markdown(
-        '<div class="page-subtitle">The agent receives the frozen ML output, chooses operational tools, and drafts a human-reviewable action. It does not change the prediction.</div>',
-        unsafe_allow_html=True,
-    )
+    page_header("Agent workspace", "From prediction to a maintenance ticket",
+                "The agent checks spare parts and technician availability, then drafts a ticket. "
+                "It cannot change the prediction, and nothing happens until a person approves.")
     selected = render_drive_picker("agent", options)
     if not selected:
         return
@@ -1254,30 +1211,22 @@ def render_agent_workspace(
         st.error(f"Could not load drive {selected}: {exc}")
         return
 
-    render_prediction(context, compact=True)
-    panel(
-        "ML explanation and rule hint",
-        f'<div class="panel-copy">{esc(context.get("root_cause", "No explanation available."))}</div>'
-        f'<div class="panel-copy" style="margin-top:.6rem"><strong>Rule hint:</strong> {esc(context.get("recommended_action", "Continue standard monitoring."))}</div>',
-    )
+    render_prediction(context)
     with st.container(border=True):
-        st.markdown('<div class="panel-title">Agent controls</div>', unsafe_allow_html=True)
         has_key = _AGENT.live_provider() is not None
         mode_label = st.radio(
-            "Decision mode",
+            "Agent mode",
             ["Simulation", "Live agent"],
             horizontal=True,
             key="agent_mode",
-            help="Simulation is deterministic and has no API cost. Live mode requires "
-            "ANTHROPIC_API_KEY or GROQ_API_KEY (free tier).",
+            help="Simulation follows fixed rules and needs no internet. Live agent uses a language model "
+            "and needs an API key.",
         )
         if mode_label == "Live agent" and not has_key:
-            st.warning("No ANTHROPIC_API_KEY or GROQ_API_KEY is configured; run in Simulation mode.")
+            st.warning("No API key is configured, so the live agent is unavailable. Use Simulation.")
         if mode_label == "Live agent" and has_key:
-            st.caption(
-                f"Configured live model: {_AGENT.live_provider()} / {_AGENT.live_model()}"
-            )
-        st.caption("Inventory, scheduling, and ticket tools are simulated. No external action is executed.")
+            st.caption(f"Live model: {_AGENT.live_provider()} / {_AGENT.live_model()}")
+        st.caption("Spare-parts, scheduling and ticket systems are simulated; nothing outside this app is changed.")
 
     dry_run = mode_label == "Simulation"
     model = _AGENT.live_model() if not dry_run and has_key else None
@@ -1288,11 +1237,11 @@ def render_agent_workspace(
     cache_version = f"{source_version}|{prediction_version}"
     if st.button("Run action agent", type="primary", width="stretch"):
         if not dry_run and not has_key:
-            st.error("Live mode is unavailable until ANTHROPIC_API_KEY is set.")
+            st.error("The live agent needs an API key; use Simulation.")
         else:
             result_key = (selected, dry_run, model, cache_version)
             try:
-                with st.spinner("Agent is selecting operational tools...", show_time=True):
+                with st.spinner("The agent is checking parts and technicians...", show_time=True):
                     if dry_run:
                         result = run_simulation_cached(
                             results_dir, selected, cache_version
@@ -1311,40 +1260,41 @@ def render_agent_workspace(
     result_key = st.session_state.get("agent_result_key")
     result = st.session_state.get("agent_result")
     if not result or result_key != (selected, dry_run, model, cache_version):
-        st.info("Run the agent to see the action decision and tool trace for this drive.")
+        st.info("Run the action agent to draft a maintenance ticket for this drive.")
         return
 
     decision = result.get("decision", {})
     if result.get("status") != "complete":
         st.warning(f"Agent run ended with status: {result.get('status', 'unknown')}.")
-    st.markdown('<div class="kicker">Agent action result</div>', unsafe_allow_html=True)
-    a1, a2, a3 = st.columns(3)
-    a1.metric("Priority", str(decision.get("priority", "—")).title())
-    a2.metric("Mode", str(result.get("mode", "—")).title())
-    a3.metric("Tools used", str(len(result.get("tool_trace", []))))
-    st.caption(
-        f"Decision source: {esc(result.get('decision_source', 'unknown'))} · "
-        "the ML prediction above remains unchanged."
-    )
-    panel(
-        "Recommended response",
-        f'<div class="panel-copy">{esc(result.get("summary", "No summary available."))}</div>',
-    )
+    section("Agent decision")
+    priority = str(decision.get("priority", "—")).upper()
+    a1, a2, a3 = st.columns(3, gap="medium")
+    with a1:
+        metric_card("Priority", priority.title(), "",
+                    {"HIGH": "metric-high", "MEDIUM": "metric-medium", "LOW": "metric-low"}.get(priority, ""))
+    with a2:
+        metric_card("Mode", str(result.get("mode", "—")).replace("_", " ").title(), "")
+    with a3:
+        metric_card("Checks run", str(len(result.get("tool_trace", []))), "tool calls by the agent")
+    panel("Recommended response",
+          f'<div class="panel-copy">{esc(result.get("summary", "No summary available."))}</div>')
 
     if result.get("ticket"):
-        st.markdown("### Draft maintenance ticket")
-        st.dataframe(
-            pd.DataFrame([result["ticket"]]),
-            hide_index=True,
-            width="stretch",
-        )
+        t = result["ticket"]
+        section("Draft maintenance ticket")
+        parts = t.get("parts_available")
+        st.dataframe(pd.DataFrame({
+            "Field": ["Ticket", "Drive", "Drive model", "Priority", "Action", "Technician slot", "Spare part"],
+            "Value": [t.get("ticket_id"), t.get("serial_number"), t.get("drive_model"), t.get("priority"),
+                      t.get("recommended_action"), t.get("technician_slot") or "—",
+                      "—" if parts is None else ("in stock" if parts else "not in stock")],
+        }), hide_index=True, width="stretch")
         render_ticket_decision(result)
-    st.markdown("### Tool trace")
-    render_trace(result.get("tool_trace", []))
-    st.caption("Operator approval is required before any ticket, replacement, or scheduling action is executed.")
+    with st.expander("Agent steps (tool calls)"):
+        render_trace(result.get("tool_trace", []))
 
 
-TICKET_BADGE = {"draft": "⏸️ Draft, awaiting operator", "approved": "✅ Approved work order",
+TICKET_BADGE = {"draft": "⏸️ Draft, waiting for approval", "approved": "✅ Approved work order",
                 "rejected": "✖️ Rejected", "done": "✔️ Done"}
 
 
@@ -1357,11 +1307,11 @@ def render_ticket_decision(result: dict[str, Any]) -> None:
         st.error(f"Ticket store unavailable: {exc}")
         return
     tid = stored["ticket_id"]
-    st.markdown(f"**Ticket store:** `{esc(tid)}` · {TICKET_BADGE.get(stored['status'], stored['status'])}")
+    st.markdown(f"**Status:** {TICKET_BADGE.get(stored['status'], stored['status'])}")
     if stored["status"] != "draft":
         st.caption(f"Decided by {stored['decided_by']} at {stored['decided_at']}"
                    + (f" · note: {stored['decision_note']}" if stored.get("decision_note") else "")
-                   + ". Re-running the agent cannot change a decided ticket.")
+                   + ".")
         return
     with st.form(f"decide_{tid}", border=True):
         c1, c2 = st.columns([1, 2])
@@ -1379,10 +1329,9 @@ def render_ticket_decision(result: dict[str, Any]) -> None:
 
 
 def render_work_orders() -> None:
-    st.markdown('<div class="kicker">Work orders</div>', unsafe_allow_html=True)
-    st.markdown("## Maintenance tickets")
-    st.markdown('<div class="page-subtitle">Drafts come from the action agent; only a named operator can '
-                'approve or reject them, and every change is logged.</div>', unsafe_allow_html=True)
+    page_header("Work orders", "Maintenance tickets",
+                "Drafts come from the action agent. Only a named person can approve or reject them, "
+                "and every change is logged.")
     tickets = TICKETS.list_tickets()
     counts = {s: sum(t["status"] == s for t in tickets) for s in TICKETS.STATUSES}
     cols = st.columns(4, gap="medium")
@@ -1392,11 +1341,20 @@ def render_work_orders() -> None:
     if not tickets:
         st.info("No tickets yet. Run the action agent on a drive in the Agent workspace to draft one.")
         return
-    status = st.radio("Show", ["all", *TICKETS.STATUSES], horizontal=True, key="wo_filter")
-    shown = [t for t in tickets if status == "all" or t["status"] == status]
-    view = pd.DataFrame(shown)[["ticket_id", "status", "priority", "drive_model", "recommended_action",
-                                "technician_slot", "decided_by", "decided_at", "updated_at"]]
-    st.dataframe(view, hide_index=True, width="stretch")
+    st.markdown('<div style="height:.6rem"></div>', unsafe_allow_html=True)
+    status = st.segmented_control("Show", ["All", *[x.title() for x in TICKETS.STATUSES]], default="All",
+                                  key="wo_filter", label_visibility="collapsed") or "All"
+    shown = [t for t in tickets if status == "All" or t["status"] == status.lower()]
+    if not shown:
+        st.caption("No tickets with this status.")
+    else:
+        view = pd.DataFrame(shown)[["ticket_id", "status", "priority", "drive_model", "recommended_action",
+                                    "technician_slot", "decided_by", "updated_at"]]
+        view["status"] = view["status"].str.title()
+        st.dataframe(view.rename(columns={
+            "ticket_id": "Ticket", "status": "Status", "priority": "Priority", "drive_model": "Drive model",
+            "recommended_action": "Action", "technician_slot": "Technician slot", "decided_by": "Decided by",
+            "updated_at": "Last change"}), hide_index=True, width="stretch")
 
     approved = [t["ticket_id"] for t in tickets if t["status"] == "approved"]
     if approved:
@@ -1412,7 +1370,10 @@ def render_work_orders() -> None:
                 except ValueError as exc:
                     st.error(str(exc))
     with st.expander("Audit log"):
-        st.dataframe(pd.DataFrame(TICKETS.events()).iloc[::-1], hide_index=True, width="stretch")
+        log = pd.DataFrame(TICKETS.events()).iloc[::-1]
+        st.dataframe(log[["at", "ticket_id", "actor", "event", "note"]].rename(columns={
+            "at": "Time", "ticket_id": "Ticket", "actor": "Who", "event": "What", "note": "Note"}),
+            hide_index=True, width="stretch")
 
 
 # ---------------------------------------------------------------------------
@@ -1455,56 +1416,40 @@ def main() -> None:
 
     with st.sidebar:
         st.markdown('<div class="brand">HDD<span> RISK</span></div>', unsafe_allow_html=True)
-        st.markdown(
-            '<div class="brand-sub">Predictive maintenance<br>control room</div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown('<div class="brand-sub">Predictive maintenance control room</div>',
+                    unsafe_allow_html=True)
         page = st.radio(
             "Workspace",
-            ["Fleet overview", "Drive explorer", "Agent workspace", "Work orders"],
+            ["Fleet overview", "Model health", "Drive explorer", "Agent workspace", "Work orders"],
             key="workspace",
             label_visibility="collapsed",
         )
         st.divider()
-        st.markdown("#### System status")
-        if status.get("indexed"):
-            st.markdown('<span class="status-dot" style="background:#43c59e"></span>Indexed serving data', unsafe_allow_html=True)
-        else:
-            st.markdown('<span class="status-dot" style="background:#f3b562"></span>CSV fallback', unsafe_allow_html=True)
-        st.caption(f"Latest assessment: {status.get('last_date') or 'unknown'}")
-        st.caption(f"At-risk queue: {len(at_risk):,} drives")
+        last = str(status.get("last_date") or "unknown")[:10]
+        st.markdown(
+            f'<div class="side-stat"><span>Data as of</span><b>{esc(last)}</b></div>'
+            f'<div class="side-stat"><span>Drives at risk</span><b>{len(at_risk):,}</b></div>',
+            unsafe_allow_html=True,
+        )
         if status.get("stale") is True:
-            st.warning("Source exports changed; rebuild the serving DB.", icon="⚠️")
+            st.warning("Source data changed; rebuild the dashboard database.", icon="⚠️")
         st.divider()
-        st.markdown("#### Decision boundary")
-        st.caption("ML supplies the prediction. The agent chooses the response. A human approves execution.")
-        if not status.get("indexed"):
-            st.info("Run build_dashboard_db.py once for fast indexed lookups.", icon="⚡")
-
-    render_hero()
+        st.markdown(
+            '<div class="side-flow">ML predicts the risk<br>→ the agent proposes an action<br>'
+            '→ a person approves it</div>',
+            unsafe_allow_html=True,
+        )
 
     if page == "Fleet overview":
-        render_overview(
-            args.results_dir,
-            overview,
-            tier_accuracy,
-            metrics,
-            lgbm_metrics,
-            status,
-            source_version,
-        )
+        render_overview(args.results_dir, overview, status, source_version)
+    elif page == "Model health":
+        render_model_health_page(args.results_dir, tier_accuracy, metrics)
     elif page == "Drive explorer":
         render_explorer(args.results_dir, at_risk, source_version)
     elif page == "Work orders":
         render_work_orders()
     else:
         render_agent_workspace(args.results_dir, at_risk, source_version)
-
-    st.divider()
-    st.caption(
-        "ML prediction → action agent → operator approval · Source tables are queried on demand; "
-        "raw drive-day exports are never loaded into the browser."
-    )
 
 
 if __name__ == "__main__":
