@@ -1,0 +1,37 @@
+14:16:28 ST12000NM0007 {'train': 1444, 'val': 342, 'test': 236}
+14:16:28 ST12000NM0007 {'train': {'rows': 82229, 'drives': 1444}, 'val': {'rows': 20020, 'drives': 342}, 'test': {'rows': 13893, 'drives': 236}}
+14:16:36 ST3000DM001 {'train': 1707, 'val': 0, 'test': 0}
+14:16:36 ST8000NM0055 {'train': 435, 'val': 176, 'test': 689}
+14:16:36 ST8000NM0055 {'train': {'rows': 24646, 'drives': 435}, 'val': {'rows': 10332, 'drives': 176}, 'test': {'rows': 40684, 'drives': 689}}
+14:16:40 ST8000DM002 {'train': 346, 'val': 92, 'test': 372}
+14:16:40 ST8000DM002 {'train': {'rows': 19917, 'drives': 346}, 'val': {'rows': 5469, 'drives': 92}, 'test': {'rows': 21917, 'drives': 372}}
+14:16:43 ST12000NM0008 {'train': 8, 'val': 146, 'test': 741}
+14:16:43 ST31500341AS {'train': 215, 'val': 0, 'test': 0}
+14:16:43 ST31500541AS {'train': 391, 'val': 0, 'test': 0}
+14:16:43 ST4000DM000_for_transfer {'train': {'rows': 221720, 'drives': 3838}, 'val': {'rows': 16130, 'drives': 269}, 'test': {'rows': 67586, 'drives': 1138}}
+14:16:58 [
+ {
+  "model": "ST12000NM0007",
+  "drives": 236,
+  "rmse": 17.14078999895601,
+  "mae": 14.839403140831594
+ },
+ {
+  "model": "ST8000NM0055",
+  "drives": 689,
+  "rmse": 17.22205857478673,
+  "mae": 14.90107323701816
+ },
+ {
+  "model": "ST8000DM002",
+  "drives": 372,
+  "rmse": 17.27060729822433,
+  "mae": 14.94675562577783
+ },
+ {
+  "model": "ST12000NM0008",
+  "drives": 741,
+  "rmse": 17.093378388639124,
+  "mae": 14.792802247426161
+ }
+]
