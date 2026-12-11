@@ -5,7 +5,9 @@ human decision on them is recorded. SQLite, one file (operations/tickets.db, not
 Lifecycle:  draft --(operator approves)--> approved --(technician closes)--> done
                   `--(operator rejects)--> rejected
 The agent can only create or refresh a *draft*; approving, rejecting and closing need a named
-person. Every change is appended to ticket_events (who, when, what), which is never updated.
+person. The agent's text is a *suggested* action; closing a work order also needs the action
+the technician actually took, kept next to the suggestion. Every change is appended to
+ticket_events (who, when, what), which is never updated.
 
     python ticket_store.py list [--status draft]     # print work orders
 """
@@ -42,7 +44,10 @@ CREATE TABLE IF NOT EXISTS tickets (
     decided_by TEXT,
     decided_at TEXT,
     decision_note TEXT,
-    payload TEXT
+    payload TEXT,
+    action_taken TEXT,
+    closed_by TEXT,
+    closed_at TEXT
 );
 CREATE TABLE IF NOT EXISTS ticket_events (
     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,6 +60,9 @@ CREATE TABLE IF NOT EXISTS ticket_events (
 """
 
 
+_ADDED_COLUMNS = {"action_taken": "TEXT", "closed_by": "TEXT", "closed_at": "TEXT"}
+
+
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
@@ -65,6 +73,10 @@ def connect(db: Path | str = DB_PATH) -> sqlite3.Connection:
     con = sqlite3.connect(db)
     con.row_factory = sqlite3.Row
     con.executescript(_SCHEMA)
+    have = {r["name"] for r in con.execute("PRAGMA table_info(tickets)")}
+    for col, typ in _ADDED_COLUMNS.items():  # databases created before these columns existed
+        if col not in have:
+            con.execute(f"ALTER TABLE tickets ADD COLUMN {col} {typ}")
     return con
 
 
@@ -102,25 +114,37 @@ def save_draft(ticket: dict[str, Any], agent_mode: str = "", decision_source: st
     return get(tid, db)
 
 
-def decide(ticket_id: str, action: str, actor: str, note: str = "", db: Path | str = DB_PATH) -> dict[str, Any]:
-    """approve / reject a draft, or close an approved ticket. Needs a named person."""
+def decide(ticket_id: str, action: str, actor: str, note: str = "", db: Path | str = DB_PATH,
+           action_taken: str = "") -> dict[str, Any]:
+    """approve / reject a draft, or close an approved ticket. Needs a named person; closing
+    also needs the action actually taken, which may differ from the suggested action."""
     if action not in TRANSITIONS:
         raise ValueError(f"unknown action {action!r}")
     actor = (actor or "").strip()
     if not actor or actor.lower() == "agent":
         raise ValueError("a named person is required to approve, reject or close a ticket")
+    action_taken = (action_taken or "").strip()
+    if action == "close" and not action_taken:
+        raise ValueError("describe the action actually taken before closing the work order")
     frm, to = TRANSITIONS[action]
+    closing_now = action == "close"
     with closing(connect(db)) as con, con:
         cur = con.execute("""UPDATE tickets SET status=?, updated_at=?, decided_by=COALESCE(?, decided_by),
-                             decided_at=COALESCE(?, decided_at), decision_note=COALESCE(?, decision_note)
+                             decided_at=COALESCE(?, decided_at), decision_note=COALESCE(?, decision_note),
+                             action_taken=COALESCE(?, action_taken), closed_by=COALESCE(?, closed_by),
+                             closed_at=COALESCE(?, closed_at)
                              WHERE ticket_id=? AND status=?""",
-                          (to, _now(), actor if action != "close" else None,
-                           _now() if action != "close" else None, (note or None) if action != "close" else None,
-                           ticket_id, frm))
+                          (to, _now(), None if closing_now else actor,
+                           None if closing_now else _now(), None if closing_now else (note or None),
+                           action_taken if closing_now else None, actor if closing_now else None,
+                           _now() if closing_now else None, ticket_id, frm))
         if cur.rowcount != 1:
             raise ValueError(f"ticket {ticket_id} is not in status '{frm}'")
+        event_note = f"action taken: {action_taken}" if closing_now else (note or None)
+        if closing_now and note:
+            event_note += f" · note: {note}"
         _event(con, ticket_id, actor, {"approve": "approved", "reject": "rejected", "close": "closed"}[action],
-               note or None)
+               event_note)
     return get(ticket_id, db)
 
 
@@ -150,4 +174,5 @@ if __name__ == "__main__":
     a = ap.parse_args()
     for t in list_tickets(a.status):
         print(f"{t['ticket_id']:<32} {t['status']:<9} {t['priority'] or '':<7} "
-              f"{t['decided_by'] or '':<14} {t['updated_at']}")
+              f"{t['decided_by'] or '':<14} {t['updated_at']}"
+              + (f"  taken: {t['action_taken']}" if t.get("action_taken") else ""))

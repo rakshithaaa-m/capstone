@@ -1283,12 +1283,20 @@ def render_agent_workspace(
         t = result["ticket"]
         section("Draft maintenance ticket")
         parts = t.get("parts_available")
-        st.dataframe(pd.DataFrame({
-            "Field": ["Ticket", "Drive", "Drive model", "Priority", "Action", "Technician slot", "Spare part"],
-            "Value": [t.get("ticket_id"), t.get("serial_number"), t.get("drive_model"), t.get("priority"),
-                      t.get("recommended_action"), t.get("technician_slot") or "—",
-                      "—" if parts is None else ("in stock" if parts else "not in stock")],
-        }), hide_index=True, width="stretch")
+        fields = ["Ticket", "Drive", "Drive model", "Priority", "Suggested action"]
+        values = [t.get("ticket_id"), t.get("serial_number"), t.get("drive_model"), t.get("priority"),
+                  t.get("recommended_action")]
+        if t.get("model_rule_action"):
+            # The rule-table action for this drive, kept beside the agent's wording so the
+            # operator can see any difference before approving.
+            fields.append("Rule-based action")
+            values.append(t.get("model_rule_action"))
+        fields += ["Technician slot", "Spare part"]
+        values += [t.get("technician_slot") or "—",
+                   "—" if parts is None else ("in stock" if parts else "not in stock")]
+        st.dataframe(pd.DataFrame({"Field": fields, "Value": values}), hide_index=True, width="stretch")
+        st.caption("The suggested action is a proposal. A person approves it, and the technician "
+                   "records the action actually taken when the work order is closed.")
         render_ticket_decision(result)
     with st.expander("Agent steps (tool calls)"):
         render_trace(result.get("tool_trace", []))
@@ -1312,6 +1320,10 @@ def render_ticket_decision(result: dict[str, Any]) -> None:
         st.caption(f"Decided by {stored['decided_by']} at {stored['decided_at']}"
                    + (f" · note: {stored['decision_note']}" if stored.get("decision_note") else "")
                    + ".")
+        if stored.get("action_taken"):
+            st.markdown(f"**Action taken:** {esc(stored['action_taken'])}<br>"
+                        f"<span style='opacity:.7'>closed by {esc(stored.get('closed_by') or '—')} "
+                        f"at {esc(stored.get('closed_at') or '—')}</span>", unsafe_allow_html=True)
         return
     with st.form(f"decide_{tid}", border=True):
         c1, c2 = st.columns([1, 2])
@@ -1348,13 +1360,17 @@ def render_work_orders() -> None:
     if not shown:
         st.caption("No tickets with this status.")
     else:
-        view = pd.DataFrame(shown)[["ticket_id", "status", "priority", "drive_model", "recommended_action",
-                                    "technician_slot", "decided_by", "updated_at"]]
+        view = pd.DataFrame(shown).reindex(columns=[
+            "ticket_id", "status", "priority", "drive_model", "recommended_action", "action_taken",
+            "technician_slot", "decided_by", "closed_by", "updated_at"])
         view["status"] = view["status"].str.title()
+        view["action_taken"] = view["action_taken"].fillna("—")
+        view["closed_by"] = view["closed_by"].fillna("—")
         st.dataframe(view.rename(columns={
             "ticket_id": "Ticket", "status": "Status", "priority": "Priority", "drive_model": "Drive model",
-            "recommended_action": "Action", "technician_slot": "Technician slot", "decided_by": "Decided by",
-            "updated_at": "Last change"}), hide_index=True, width="stretch")
+            "recommended_action": "Suggested action", "action_taken": "Action taken",
+            "technician_slot": "Technician slot", "decided_by": "Approved / rejected by",
+            "closed_by": "Closed by", "updated_at": "Last change"}), hide_index=True, width="stretch")
 
     approved = [t["ticket_id"] for t in tickets if t["status"] == "approved"]
     if approved:
@@ -1363,9 +1379,12 @@ def render_work_orders() -> None:
             c1, c2 = st.columns([2, 1])
             tid = c1.selectbox("Approved work order", approved)
             who = c2.text_input("Technician name")
+            taken = st.text_area("Action actually taken",
+                                 placeholder="e.g. Replaced the drive with a spare of the same model; "
+                                             "RAID rebuild completed.", height=80)
             if st.form_submit_button("Mark done"):
                 try:
-                    TICKETS.decide(tid, "close", who)
+                    TICKETS.decide(tid, "close", who, action_taken=taken)
                     st.rerun()
                 except ValueError as exc:
                     st.error(str(exc))
